@@ -1,0 +1,7 @@
+# cmd.exe can mis-handle goto/labels in a batch file with LF-only line endings, and this
+# one relies on them, so keep it CRLF however it is checked out.
+*.bat text eol=crlf
+
+*.py  text eol=lf
+*.md  text eol=lf
+*.html text eol=lf

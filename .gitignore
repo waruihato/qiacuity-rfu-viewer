@@ -1,0 +1,24 @@
+# Measured calibration for one instrument and assay: crosstalk matrices and the target
+# panel. Results, not code, and not necessarily ours to publish. The committed
+# calibration.example.json documents the format.
+calibration.json
+
+# Parsed-export cache. Pure speed-up, regenerated on demand, tens of MB.
+.cache/
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Logs from running the server with output redirected
+*.log
+
+# Editor / OS noise
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Note: the plate data itself is ignored by data/.gitignore, not here, so that the
+# empty data folder still ships with the repository.

@@ -1,0 +1,7 @@
+# Everything in this folder stays local and is never committed: the plate exports
+# themselves, and the .qv_layouts files holding mixes, target names and gates.
+#
+# The folder is kept in the repository (this file is the only thing tracked in it) so a
+# fresh clone already has somewhere for Import to put things.
+*
+!.gitignore

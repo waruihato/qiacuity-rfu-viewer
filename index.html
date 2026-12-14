@@ -1,0 +1,1470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>QIAcuity RFU viewer</title>
+<style>
+  :root{
+    --line:#d7dce3; --head:#eef1f5; --ink:#1f2933; --muted:#6b7682;
+    --badge:#2f6fb5; --pt:#8b8f94; --warn:#a35b00; --bad:#b3261e; --good:#1a7f45;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font:13px/1.4 "Segoe UI",system-ui,sans-serif;color:var(--ink);background:#fff}
+  header{padding:10px 16px 0}
+  .row1{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+  select,input[type=number],input[type=text]{font:inherit;padding:3px 6px;border:1px solid var(--line);
+    border-radius:3px}
+  input[type=number]{width:78px}
+  button{font:inherit;padding:4px 12px;border:1px solid var(--line);background:#f3f5f8;
+         border-radius:3px;cursor:pointer}
+  button:hover:not(:disabled){background:#e7ebf1}
+  button:disabled{opacity:.5;cursor:default}
+  button.primary{background:var(--badge);color:#fff;border-color:var(--badge)}
+  button.primary:hover{background:#275d9a}
+  button.sm{padding:2px 8px;font-size:12px}
+  .spacer{flex:1 1 auto}
+  .tabs{display:flex;gap:4px;flex-wrap:wrap}
+  .tabs button[aria-pressed=true]{background:#fff;font-weight:600;border-color:var(--badge)}
+  .tabs.imgs button[aria-pressed=true]{background:var(--badge);color:#fff}
+  .tabs .sepr{width:1px;background:var(--line);margin:2px 6px}
+  .title{font-size:17px;font-weight:600;margin:12px 0 2px}
+  .title span.count{font-size:12px;font-weight:400;color:var(--muted)}
+  .chan{display:flex;align-items:center;gap:6px;color:var(--muted);margin-bottom:10px}
+  .dot{width:9px;height:9px;border-radius:50%;display:inline-block}
+  .expo{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:7px 10px;margin:8px 0 0;
+        border:1px solid var(--line);border-left:4px solid var(--good);border-radius:3px;
+        background:#f7faf8;font-size:12px}
+  .expo.warn{border-left-color:var(--warn);background:#fffaf2}
+  .expo.off{border-left-color:var(--pt);background:#f7f8f9}
+  .expo b{font-weight:600}
+  .expo .why{color:var(--muted)}
+  .ctrls{display:flex;gap:24px;align-items:center;flex-wrap:wrap;padding:8px 0 10px}
+  .ctrl{display:flex;gap:8px;align-items:center}
+  .ctrl label{color:var(--muted)}
+  .seg{display:flex;border:1px solid var(--line);border-radius:3px;overflow:hidden}
+  .seg button{border:0;border-radius:0;padding:4px 10px}
+  .seg button+button{border-left:1px solid var(--line)}
+  .seg button[aria-pressed=true]{background:var(--badge);color:#fff}
+  .gates{display:flex;gap:10px;flex-wrap:wrap;padding:0 0 12px;border-bottom:1px solid var(--line)}
+  .gate{display:flex;gap:7px;align-items:center;border:1px solid var(--line);border-radius:3px;
+        padding:4px 8px;background:#fcfdfe}
+  .gate .nm{font-weight:600}
+  .gate .ct{color:var(--muted);font-size:11px}
+  .gate input{width:70px}
+  .mixtag{display:inline-block;border-radius:2px;padding:0 4px;font-size:10px;color:#fff;
+          margin-left:4px;vertical-align:1px}
+  main{padding:0 16px 40px;overflow-x:auto}
+  .plotrow{display:flex;margin-top:14px}
+  .ytitle{width:20px;flex:0 0 20px;position:relative}
+  .ytitle span{position:absolute;left:50%;top:50%;white-space:nowrap;font-size:11px;
+               color:var(--muted);transform:translate(-50%,-50%) rotate(-90deg)}
+  .axis{width:42px;flex:0 0 42px;position:relative}
+  .axis .lab{position:absolute;right:6px;transform:translateY(-50%);font-size:11px;color:var(--muted)}
+  .wells{display:grid;flex:1 1 auto;min-width:0}
+  .well{min-width:0;border-left:1px solid var(--line);display:flex;flex-direction:column}
+  .well.last{border-right:1px solid var(--line)}
+  .well.hot .whead{background:#e3ecf7}
+  .well.unassigned{opacity:.55}
+  .whead{background:var(--head);padding:4px 5px;border-bottom:1px solid var(--line);
+         font-size:11px;line-height:1.35;height:62px;overflow:hidden;border-top:3px solid transparent}
+  .whead .wid{font-weight:600;font-size:12px}
+  .badge{display:inline-block;background:var(--badge);color:#fff;border-radius:2px;
+         padding:0 4px;font-size:10px;margin-left:4px}
+  .whead .sm{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  canvas{display:block;width:100%;background:#fff;cursor:crosshair}
+  .wfoot{font-size:10px;color:var(--muted);padding:3px 4px;border-top:1px solid var(--line);
+         text-align:center;line-height:1.3}
+  .wfoot b{color:var(--ink);font-weight:600}
+  .wfoot .thr{color:#9aa3ad}
+  .blank{min-width:0}
+  .xlab{text-align:center;color:var(--muted);font-size:11px;margin-top:6px}
+  .hint{color:var(--muted);font-size:11px;margin-top:4px;text-align:center}
+  dialog{border:1px solid var(--line);border-radius:5px;padding:18px;max-width:820px}
+  dialog::backdrop{background:rgba(0,0,0,.25)}
+  table.mx,table.grid{border-collapse:collapse;margin:10px 0}
+  table.mx th,table.mx td,table.grid th,table.grid td{
+      border:1px solid var(--line);padding:3px 7px;text-align:right;font-size:12px}
+  table.mx th,table.grid th{background:var(--head);font-weight:600;font-size:11px;text-align:center}
+  table.grid td.lab,table.grid th.lab{text-align:left}
+  table.mx td.diag{background:#f6f7f9}
+  table.mx td.weak{background:#fff6e5;color:var(--warn)}
+  table.grid tr.alt td{background:#fafbfc}
+  table.grid td.neg{color:var(--bad)}
+  table.grid td.derived{background:#f2f7fd}
+  .note{color:var(--muted);font-size:12px;margin:6px 0 0}
+  .note.warn{color:var(--warn)}
+  .status{color:var(--muted);padding:40px 16px}
+  .err{color:var(--bad);padding:14px 16px;white-space:pre-wrap}
+  .chain{font-size:12px;color:var(--muted);margin-top:8px;line-height:1.7}
+  .chain code{background:#f2f7fd;border:1px solid #d4e3f5;border-radius:3px;padding:1px 5px;
+              color:var(--ink);font-size:11px}
+  h4{margin:18px 0 2px;font-size:13px}
+  h5{margin:18px 0 6px;font-size:13px}
+  .mixlist{display:flex;flex-direction:column;gap:10px;margin:10px 0}
+  .mixrow{border:1px solid var(--line);border-radius:4px;padding:10px;border-left:4px solid #ccc}
+  .mixrow .top{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+  .mixrow .top input[type=text]{width:150px;font-weight:600}
+  .mixrow .ct{color:var(--muted);font-size:11px}
+  .tgt{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  .tgt .one{display:flex;gap:4px;align-items:center;border:1px solid var(--line);border-radius:3px;
+            padding:2px 5px;background:#fcfdfe}
+  .tgt .one input[type=text]{width:92px;border:1px solid transparent;padding:1px 2px}
+  .tgt .one input[type=text]:focus{border-color:var(--badge);outline:none}
+  .tgt .one select{padding:1px 2px;font-size:11px}
+  .map{border-collapse:collapse;margin:4px 0 0}
+  .map td,.map th{border:1px solid var(--line);padding:0;text-align:center;font-size:11px}
+  .map th{background:var(--head);padding:2px 5px;color:var(--muted);font-weight:600}
+  .map td button{width:100%;height:100%;min-width:34px;padding:3px 2px;border:0;background:#fff;
+                 border-radius:0;font-size:10px;line-height:1.25;cursor:pointer;color:var(--ink)}
+  .map td button:hover{outline:2px solid var(--badge);outline-offset:-2px}
+  .map td.empty{background:#f7f8f9}
+  .plain{border:0;background:none;cursor:pointer;font:inherit;color:inherit;padding:0 3px}
+  .drop{position:fixed;inset:0;background:rgba(47,111,181,.12);border:3px dashed var(--badge);
+        display:none;align-items:center;justify-content:center;font-size:18px;color:var(--badge);
+        z-index:99;pointer-events:none}
+  .drop.on{display:flex}
+</style>
+</head>
+<body>
+<header>
+  <div class="row1">
+    <div class="ctrl"><label for="plate">Plate</label><select id="plate"></select></div>
+    <div class="tabs imgs" id="imgtabs"></div>
+    <div class="spacer"></div>
+    <button id="mixopen">Reaction mixes&hellip;</button>
+    <button id="impopen">Import plate&hellip;</button>
+  </div>
+  <div class="row1">
+    <div class="tabs" id="tabs"></div>
+  </div>
+  <div class="title" id="title">&nbsp;</div>
+  <div class="chan" id="chan"></div>
+  <div class="expo" id="expo"></div>
+  <div class="ctrls" id="ctrls">
+    <div class="ctrl sc">
+      <label for="ymax">Max value for Y-axis [RFU]</label>
+      <input type="number" id="ymax" step="10" min="1">
+      <button id="yauto" title="Fit the axis to the data">Auto</button>
+    </div>
+    <div class="ctrl sc">
+      <label>Hover sets</label>
+      <div class="seg" id="modeseg">
+        <button data-mode="mix" title="Hovering moves the gate on every well of that well's mix">This mix</button>
+        <button data-mode="all" title="Hovering moves the gate on every well of the plate">All wells</button>
+        <button data-mode="one" title="Hovering moves the gate on that well only">One well</button>
+      </div>
+    </div>
+    <div class="ctrl"><button id="copy">Copy results</button></div>
+    <div class="ctrl"><span class="note" id="saved"></span></div>
+  </div>
+  <div class="gates sc" id="gates"></div>
+</header>
+<main id="main"><div class="status">Loading&hellip;</div></main>
+<div class="drop" id="drop">Drop QIAcuity RFU exports (.zip or .csv) to import</div>
+
+<dialog id="mxdlg">
+  <h3 style="margin:0 0 4px">Crosstalk correction</h3>
+  <p class="note" id="mxwhich"></p>
+  <table class="mx" id="mxtab"></table>
+  <p class="note">
+    Each cell is the fraction of a <b>source</b> channel's rise above baseline that leaks into a
+    <b>target</b>. Corrected values solve <code>(I+K)&middot;true = measured &minus; baseline</code>
+    per well, then the baseline is added back. The exports are already compensated by the Software
+    Suite, so this is a <b>residual</b>: a negative cell means the Suite over-subtracted and the
+    correction gives the signal back.
+  </p>
+  <p class="note" id="mxweak"></p>
+  <p class="note">
+    Matrices come from <code>calibration.json</code> and are not edited per plate. A matrix does
+    not depend on plate format &mdash; larger partitions are brighter, but a leak fraction is a
+    ratio, so brightness cancels &mdash; nor on which probe carries a fluorophore, since the
+    coefficient is set by the dye's emission spectrum. It <b>does</b> depend on the exposure
+    config, which is why there is one per config.
+  </p>
+  <div class="note">
+    <button id="mxclose" style="float:right">Done</button>
+  </div>
+</dialog>
+
+<dialog id="mixdlg">
+  <h3 style="margin:0 0 4px">Reaction mixes on this plate</h3>
+  <p class="note">
+    One mix per set of wells that share an assay. Each mix carries its own target names, its own
+    nesting order and its own gates &mdash; needed whenever a fluorophore changes probe across the
+    plate. The two probes share a crosstalk matrix, since that depends only on the dye, but they
+    can easily differ in brightness and background by enough that one gate across both is wrong.
+    Saved beside the data, so whoever opens this plate next sees the same thing.
+  </p>
+  <p class="note">
+    <b>An imported plate arrives unnamed.</b> The exports say only which channel a reading came
+    from &mdash; there is no target or assay column in them &mdash; so nothing here is filled in
+    until you fill it in. Apply a panel below if one matches, then check it.
+  </p>
+  <div class="mixlist" id="mixlist"></div>
+  <div class="note">
+    <button id="mixadd">Add a mix</button>
+    <button id="mixclose" class="primary" style="float:right">Done</button>
+  </div>
+</dialog>
+
+<dialog id="impdlg">
+  <h3 style="margin:0 0 4px">Import a plate</h3>
+  <p class="note">
+    Pick the RFU export straight out of the Software Suite &mdash; either the <code>.zip</code> it
+    arrives in, or the loose <code>.csv</code> files (all five channels, G Y O R C, from the same
+    run). Files are copied into the data folder; nothing leaves the machine. You can also drag them
+    onto the window.
+  </p>
+  <p class="note" id="impwhere"></p>
+  <div class="note">
+    <button class="primary" id="imppick">Choose files&hellip;</button>
+    <button id="imprescan">Rescan folder</button>
+    <input type="file" id="impfile" accept=".csv,.zip" multiple style="display:none">
+    <button id="impclose" style="float:right">Done</button>
+  </div>
+  <p class="note" id="impstatus"></p>
+</dialog>
+
+<script>
+const CH = ["G","Y","O","R","C"];
+const PER_ROW = 16, H = 250;
+const MIX_COLOURS = ["#2f6fb5","#c2185b","#00796b","#e8761b","#5e35b1","#558b2f","#0277bd","#8d6e63"];
+let META=null, DATA=null, LAYOUT=null, CFG=null, MIXOF=null;
+let state={plate:null, image:null, ch:"R", view:"scatter", ymax:220,
+           mode:"mix", thrW:null, hot:-1, preview:null, patWell:null, curMix:0,
+           crosscheck:(()=>{try{return !!localStorage.getItem("qv_crosscheck");}catch{return false;}})()};
+let VALS=null, CELLS=[];
+
+function esc(s){ return String(s===undefined||s===null?"":s)
+  .replace(/[<>&"]/g,c=>({"<":"&lt;",">":"&gt;","&":"&amp;","\"":"&quot;"}[c])); }
+
+/* ================= layout: mixes, names, gates =================
+   Kept on the server next to the data rather than in localStorage. Gates are the
+   expensive thing about a plate and losing them to a cleared browser is not acceptable,
+   and two people opening the same plate should see the same mixes. */
+/** Nothing assumed. The nesting chain decides which target masks which, and so changes
+    the numbers in the drop-off table -- it is not a label. A guessed chain that quietly
+    produces plausible figures is worse than no chain, so a new mix starts with none and
+    drop-off says so until someone sets one. Apply a preset, or set them by hand. */
+function defaultRoles(){
+  const r={}; CH.forEach(c=>{ r[c]={role:"ignore",rank:0}; }); return r;
+}
+function defaultTargets(){ const t={}; CH.forEach(c=>t[c]=META.targets[c]||META.labels[c]); return t; }
+function newMix(name, wells){
+  return {id:"m"+Math.random().toString(36).slice(2,8), name, wells:wells||[],
+          targets:defaultTargets(), roles:defaultRoles()};
+}
+function blankLayout(){ return {mixes:[], gates:{}, config:{}}; }
+/** fill in anything a hand-edited layout file left out -- these JSONs sit in the data
+    folder in plain sight, so assume someone will edit one with a text editor */
+function normaliseMix(m, i){
+  const out = Object.assign({}, m);
+  out.id = out.id || ("m"+i);
+  out.name = out.name || ("Mix "+(i+1));
+  out.wells = Array.isArray(out.wells) ? out.wells.map(String) : [];
+  out.targets = Object.assign(defaultTargets(), out.targets||{});
+  const roles = Object.assign(defaultRoles(), out.roles||{});
+  CH.forEach(c=>{
+    const r = roles[c];
+    roles[c] = (r && typeof r==="object") ? {role:r.role||"ignore", rank:+r.rank||0}
+                                          : {role:"ignore", rank:0};
+  });
+  out.roles = roles;
+  return out;
+}
+async function loadLayout(plate){
+  try{
+    const o = await (await fetch("/api/layout/"+encodeURIComponent(plate))).json();
+    if(o && Array.isArray(o.mixes))
+      return Object.assign({}, o, {mixes:o.mixes.map(normaliseMix),
+                                   gates:o.gates||{}, config:o.config||{}});
+  }catch(e){}
+  return blankLayout();
+}
+let saveTimer=null, saveSeq=0;
+function saveLayout(){
+  if(!LAYOUT || !state.plate) return;
+  clearTimeout(saveTimer);
+  saveTimer=setTimeout(async()=>{
+    const seq=++saveSeq, plate=state.plate;
+    try{
+      // send the whole object back, so a comment or any other field someone added by
+      // hand to the layout file is not silently dropped on the next gate change
+      const r=await fetch("/api/layout/"+encodeURIComponent(plate),
+        {method:"PUT", headers:{"Content-Type":"application/json"},
+         body:JSON.stringify(LAYOUT)});
+      const o=await r.json();
+      if(seq===saveSeq) setSaved(o.error ? ("not saved: "+o.error) : "saved "+(o.saved||""), !!o.error);
+    }catch(e){ setSaved("not saved: "+e, true); }
+  }, 400);
+}
+function setSaved(msg, bad){
+  const el=document.getElementById("saved");
+  el.textContent=msg||""; el.style.color = bad ? "var(--bad)" : "var(--muted)";
+}
+function ensureMixes(){
+  if(!LAYOUT.mixes.length){
+    LAYOUT.mixes=[newMix("Mix 1", Array.from(DATA.wells))];
+    saveLayout();
+  }
+  computeMixOf();
+}
+function computeMixOf(){
+  MIXOF=new Int32Array(DATA.wells.length).fill(-1);
+  const at={}; DATA.wells.forEach((w,i)=>at[w]=i);
+  LAYOUT.mixes.forEach((m,mi)=>(m.wells||[]).forEach(w=>{ if(at[w]!==undefined) MIXOF[at[w]]=mi; }));
+  if(state.curMix>=LAYOUT.mixes.length) state.curMix=0;
+}
+function mixColour(mi){ return mi<0 ? "#aab1b8" : MIX_COLOURS[mi%MIX_COLOURS.length]; }
+function mixWells(mi){
+  const out=[]; for(let w=0;w<MIXOF.length;w++) if(MIXOF[w]===mi) out.push(w); return out;
+}
+/** the display name of a channel's target in a mix */
+function tnameIn(mi,c){
+  const m=LAYOUT.mixes[mi];
+  return (m && m.targets && m.targets[c]) || META.targets[c] || META.labels[c];
+}
+/** tab label: the shared target name when every mix agrees, else the plain channel name */
+function tabLabel(c){
+  if(!LAYOUT || !LAYOUT.mixes.length) return META.targets[c]||META.labels[c];
+  const names=[...new Set(LAYOUT.mixes.map((m,i)=>tnameIn(i,c)))];
+  return names.length===1 ? names[0] : META.labels[c];
+}
+function tabTitle(c){
+  if(!LAYOUT || LAYOUT.mixes.length<2) return META.labels[c];
+  return META.labels[c]+" — "+LAYOUT.mixes.map((m,i)=>m.name+": "+tnameIn(i,c)).join(" · ");
+}
+function blankNote(){
+  const b=DATA.n_blank||[];
+  const hit=CH.map((c,i)=>[c,b[i]||0]).filter(x=>x[1]>0);
+  if(!hit.length) return "";
+  return " · " + hit.map(x=>x[1].toLocaleString()+" blank in "+META.labels[x[0]]).join(", ");
+}
+
+/* ================= exposure config =================
+   Two configs are hardwired in app.py, each with the residual matrix fitted for it.
+   The config is read off the data (see detect_config) and can be overridden per image. */
+function cfgChoice(){ return (LAYOUT && LAYOUT.config && LAYOUT.config[state.image]) || "auto"; }
+function resolveCfg(){
+  const choice=cfgChoice();
+  if(choice==="none") return null;
+  const id = choice==="auto" ? (DATA.detect && DATA.detect.config) : choice;
+  return META.configs.find(c=>c.id===id) || null;
+}
+function setCfgChoice(v){
+  LAYOUT.config[state.image]=v; saveLayout();
+  CFG=resolveCfg(); renderExpo(); renderView();
+}
+function activeK(){ return CFG ? CFG.K : null; }
+function renderExpo(){
+  const el=document.getElementById("expo"), d=DATA.detect||{}, choice=cfgChoice();
+  const det=META.configs.find(c=>c.id===d.config)||null;
+  let cls="expo", msg="", why="";
+  if(!CFG){
+    if(choice==="none"){
+      cls+=" off";
+      msg="<b>Correction off.</b> Raw RFU as exported — still compensated by the Software Suite, "+
+          "just without the residual on top.";
+    }else if(!META.has_calibration){
+      cls+=" off";
+      msg="<b>No calibration loaded — no crosstalk correction.</b>";
+      why="Gating, counts and drop-off all work. To correct crosstalk, put a "+
+          "calibration.json next to app.py (copy calibration.example.json) with a matrix "+
+          "for each exposure config you image at.";
+    }else{
+      cls+=" warn";
+      msg="<b>Exposure config not recognised — no correction applied.</b>";
+      const ranges=(d.ranges||[]).map(r=>esc(r.label)+" "+
+        (r.score_min!==null&&r.score_min!==undefined ? "≥ "+r.score_min : "")+
+        (r.score_max!==null&&r.score_max!==undefined ? "≤ "+r.score_max : "")).join(", ");
+      why="This image scores "+d.score+" on the baseline test, which matches none of the "+
+          "configs in calibration.json ("+ranges+"). Choose one by hand only if you know "+
+          "which it was: a plate corrected with the wrong matrix looks entirely plausible.";
+    }
+  }else{
+    const exp=CH.map(c=>c+" "+CFG.exposures[c]).join(" / ")+" ms";
+    if(choice==="auto"){
+      msg="<b>"+esc(CFG.label)+"</b> — detected from the data. Residual matrix applied.";
+      why=exp+" · score "+d.score+" · matrix fitted on "+esc(CFG.fitted_on);
+    }else if(det && det.id!==CFG.id){
+      cls+=" warn";
+      msg="<b>"+esc(CFG.label)+"</b> — chosen by hand, but the data looks like <b>"+
+          esc(det.label)+"</b>.";
+      why=exp+" · score "+d.score+" · one of the two is wrong; these matrices are not "+
+          "interchangeable.";
+    }else{
+      msg="<b>"+esc(CFG.label)+"</b> — chosen by hand. Residual matrix applied.";
+      why=exp+" · score "+d.score+" · matrix fitted on "+esc(CFG.fitted_on);
+    }
+  }
+  el.className=cls;
+  el.innerHTML='<span>'+msg+'</span><span class="why">'+why+'</span>';
+  const sel=document.createElement("select");
+  [["auto","Detect automatically"]].concat(META.configs.map(c=>[c.id,c.label]))
+    .concat([["none","No correction"]])
+    .forEach(pair=>{ const o=document.createElement("option");
+                     o.value=pair[0]; o.textContent=pair[1];
+                     if(pair[0]===choice) o.selected=true; sel.appendChild(o); });
+  sel.onchange=()=>setCfgChoice(sel.value);
+  const sp=document.createElement("span"); sp.className="spacer"; el.appendChild(sp);
+  el.appendChild(sel);
+  const b=document.createElement("button"); b.className="sm"; b.textContent="Matrix…";
+  b.onclick=()=>{ buildMx(); document.getElementById("mxdlg").showModal(); };
+  el.appendChild(b);
+}
+
+/* ================= loading ================= */
+async function boot(){
+  try{
+    META = await (await fetch("/api/meta")).json();
+    document.getElementById("impwhere").innerHTML =
+      "Plates are kept in <code>"+esc(META.folder)+"</code> — that is where these get "+
+      "copied to. You can also put files there yourself and press Rescan.";
+    if(!META.images.length){ noData(); return; }
+    buildPlateSel();
+    const key=s=>{const p=s.split("_");return p[2]+p[1]+p[0]+p[3]+p[4]+p[5];};
+    const newest = META.images.reduce((a,b)=>key(b.stamp)>key(a.stamp)?b:a);
+    if(location.hash==="#dropoff") state.view="dropoff";
+    setMode(state.mode);
+    await switchPlate(newest.plate, newest.id);
+  }catch(e){ fail(e); }
+}
+function noData(){
+  document.getElementById("main").innerHTML=
+    '<div class="status"><b style="font-size:15px;color:var(--ink)">No plates yet.</b><br><br>'+
+    'Drag a QIAcuity RFU export onto this window, or use <b>Import plate…</b> at the top '+
+    'right.<br><br>'+
+    'From the Software Suite, the file you want is the <b>RFU values</b> export — the .zip '+
+    'with all five channels in it, named like<br>'+
+    '<code>&lt;plate&gt;_RFU_img1_G_Y_O_R_C_&lt;date&gt;_UTC+11_00.zip</code><br><br>'+
+    'Not the whole-plate export, which is a different and much larger file.<br><br>'+
+    'Plates are kept in <code>'+esc(META.folder)+'</code>, so you can also copy them there '+
+    'yourself and press <b>Rescan folder</b>.</div>';
+  document.getElementById("expo").style.display="none";
+  document.getElementById("ctrls").style.display="none";
+  document.getElementById("gates").style.display="none";
+}
+function haveData(){
+  document.getElementById("expo").style.display="";
+  document.getElementById("ctrls").style.display="";
+  document.getElementById("gates").style.display="";
+}
+function fail(e){
+  document.getElementById("main").innerHTML =
+    '<div class="err">'+esc(e && e.stack ? e.stack : e)+'</div>';
+}
+function buildPlateSel(){
+  const plates=[...new Set(META.images.map(i=>i.plate))];
+  const sel=document.getElementById("plate"); sel.innerHTML="";
+  plates.forEach(p=>{ const o=document.createElement("option"); o.value=p; o.textContent=p;
+                      sel.appendChild(o); });
+}
+async function switchPlate(plate, imageId){
+  state.plate=plate;
+  state.patWell=null;
+  LAYOUT=await loadLayout(plate);
+  document.getElementById("plate").value=plate;
+  buildImgTabs();
+  const imgs=META.images.filter(i=>i.plate===plate).sort((a,b)=>a.img-b.img);
+  await loadImage(imageId || (imgs[0] && imgs[0].id));
+}
+function buildImgTabs(){
+  const t=document.getElementById("imgtabs"); t.innerHTML="";
+  META.images.filter(i=>i.plate===state.plate)
+             .sort((a,b)=>a.img-b.img)
+             .forEach(im=>{
+    const b=document.createElement("button");
+    b.textContent="img"+im.img; b.dataset.id=im.id;
+    b.title="exported "+im.stamp.replace(/_/g," ")+" · "+(im.origin||"");
+    b.onclick=()=>loadImage(im.id);
+    t.appendChild(b);
+  });
+}
+function buildTabs(){
+  const t=document.getElementById("tabs"); t.innerHTML="";
+  CH.forEach(c=>{
+    const b=document.createElement("button");
+    b.textContent = tabLabel(c); b.title = tabTitle(c);
+    b.onclick=()=>{ state.view="scatter"; history.replaceState(null,"","#");
+                    state.ch=c; afterChannel(); };
+    b.dataset.ch=c; t.appendChild(b);
+  });
+  const sep=document.createElement("div"); sep.className="sepr"; t.appendChild(sep);
+  const d=document.createElement("button");
+  d.textContent="Drop-off"; d.dataset.view="dropoff";
+  d.onclick=()=>{ state.view="dropoff"; location.hash="dropoff"; renderView(); };
+  t.appendChild(d);
+}
+async function loadImage(id){
+  if(!id) return;
+  const im=META.images.find(i=>i.id===id);
+  if(im && im.plate!==state.plate){ await switchPlate(im.plate, id); return; }
+  state.image=id;
+  haveData();
+  document.querySelectorAll("#imgtabs button").forEach(b=>
+    b.setAttribute("aria-pressed", b.dataset.id===id));
+  document.getElementById("main").innerHTML=
+    '<div class="status">Parsing exports… the first load of an imaging step takes a moment, '+
+    'then it is cached.</div>';
+  const buf = await (await fetch("/api/data/"+encodeURIComponent(id))).arrayBuffer();
+  DATA = unpack(buf);
+  ensureMixes();
+  CFG = resolveCfg();
+  buildTabs();
+  renderExpo();
+  renderView();
+}
+function unpack(buf){
+  const dv=new DataView(buf);
+  const hlen=dv.getUint32(0,true);
+  const head=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,4,hlen)));
+  let off=4+hlen;
+  const n=head.n;
+  const wellIdx=new Int32Array(buf.slice(off,off+n*4)); off+=n*4;
+  const rfu={};
+  CH.forEach(c=>{ rfu[c]=new Float32Array(buf.slice(off,off+n*4)); off+=n*4; });
+  const starts=new Int32Array(head.wells.length).fill(-1), ends=new Int32Array(head.wells.length);
+  for(let i=0;i<n;i++){ const w=wellIdx[i]; if(starts[w]<0) starts[w]=i; ends[w]=i+1; }
+  return Object.assign({}, head, {wellIdx, rfu, starts, ends});
+}
+
+/* ================= correction ================= */
+function inv5(A){
+  const n=5, M=A.map((r,i)=>r.concat(Array.from({length:n},(_,j)=>i===j?1:0)));
+  for(let c=0;c<n;c++){
+    let p=c; for(let r=c+1;r<n;r++) if(Math.abs(M[r][c])>Math.abs(M[p][c])) p=r;
+    if(Math.abs(M[p][c])<1e-12) return null;
+    const tmp=M[c]; M[c]=M[p]; M[p]=tmp;
+    const d=M[c][c]; for(let j=0;j<2*n;j++) M[c][j]/=d;
+    for(let r=0;r<n;r++){ if(r===c) continue; const f=M[r][c];
+      if(f) for(let j=0;j<2*n;j++) M[r][j]-=f*M[c][j]; }
+  }
+  return M.map(r=>r.slice(n));
+}
+function corrected(ci){
+  const n=DATA.n, out=new Float32Array(n);
+  const raw=CH.map(c=>DATA.rfu[c]);
+  const K=activeK();
+  if(!K){ out.set(raw[ci]); return out; }
+  const IK = CH.map((_,i)=>CH.map((_,j)=> (i===j?1:0) + (K[i][j]||0)));
+  const Minv = inv5(IK);
+  if(!Minv){ out.set(raw[ci]); return out; }
+  const row = Minv[ci];
+  for(let w=0;w<DATA.wells.length;w++){
+    const b=DATA.baseline[w], s=DATA.starts[w], e=DATA.ends[w];
+    if(s<0) continue;
+    const bi=b[ci];
+    for(let i=s;i<e;i++){
+      let v=bi;
+      for(let j=0;j<5;j++) v += row[j]*(raw[j][i]-b[j]);
+      out[i]=v;
+    }
+  }
+  return out;
+}
+/** two-means gate over a set of wells, used when nobody has set one */
+function autoThrFor(vals, wells){
+  const s=[];
+  const list = wells && wells.length ? wells
+             : Array.from({length:DATA.wells.length},(_,i)=>i);
+  list.forEach(w=>{
+    const a=DATA.starts[w], b=DATA.ends[w]; if(a<0) return;
+    for(let i=a;i<b;i+=11) s.push(vals[i]);
+  });
+  if(!s.length) return 0;
+  s.sort((a,b)=>a-b);
+  let t=(s[Math.floor(s.length*0.05)]+s[Math.floor(s.length*0.95)])/2;
+  for(let k=0;k<40;k++){
+    let sa=0,na=0,sb=0,nb=0;
+    for(const v of s){ if(v<=t){sa+=v;na++;} else {sb+=v;nb++;} }
+    if(!na||!nb) break;
+    const nt=(sa/na+sb/nb)/2;
+    if(Math.abs(nt-t)<1e-4){t=nt;break;} t=nt;
+  }
+  return Math.round(t*10)/10;
+}
+function gateKey(ch){ return state.image+"|"+ch; }
+/** corrected values plus per-well gates for a channel: what was saved, else auto per mix */
+function gatesFor(ci){
+  const vals=corrected(ci);
+  const nw=DATA.wells.length;
+  const thrW=new Float64Array(nw);
+  const saved=LAYOUT.gates[gateKey(CH[ci])];
+  const autoCache={};
+  for(let w=0;w<nw;w++){
+    const wn=DATA.wells[w];
+    let v = saved && saved.thrW ? saved.thrW[wn] : undefined;
+    if(v===undefined || v===null || !isFinite(v)){
+      const mi=MIXOF[w];
+      if(autoCache[mi]===undefined) autoCache[mi]=autoThrFor(vals, mixWells(mi));
+      v=autoCache[mi];
+    }
+    thrW[w]=v;
+  }
+  return {vals, thrW};
+}
+function channelData(ci){ return gatesFor(ci); }
+
+/* ================= scatter view ================= */
+function inScope(w){
+  if(state.mode==="all") return true;
+  if(state.mode==="one") return w===state.hot;
+  return state.hot>=0 && MIXOF[w]===MIXOF[state.hot];
+}
+function thrOf(w){
+  if(state.preview!==null && inScope(w)) return state.preview;
+  return state.thrW[w];
+}
+function wellStats(w){
+  const s=DATA.starts[w], e=DATA.ends[w];
+  if(s<0) return {n:0,pos:0,pct:0,cp:0,thr:0};
+  const thr=thrOf(w);
+  let pos=0; for(let i=s;i<e;i++) if(VALS[i]>thr) pos++;
+  const n=e-s, p=pos/n, vpart=DATA.cycled[w]/DATA.npart[w];
+  const cp = p<=0 ? 0 : (p>=1 ? Infinity : -Math.log(1-p)/vpart);
+  return {n,pos,pct:100*p,cp,thr};
+}
+function renderView(){
+  document.querySelectorAll("#tabs button[data-ch]").forEach(b=>
+    b.setAttribute("aria-pressed", state.view==="scatter" && b.dataset.ch===state.ch));
+  const dt=document.querySelector('#tabs button[data-view="dropoff"]');
+  if(dt) dt.setAttribute("aria-pressed", state.view==="dropoff");
+  document.querySelectorAll(".sc").forEach(el=>
+    el.style.display = state.view==="scatter" ? "" : "none");
+  if(state.view==="dropoff") renderDropoff(); else afterChannel();
+}
+function afterChannel(){
+  state.view="scatter";
+  document.querySelectorAll("#tabs button[data-ch]").forEach(b=>
+    b.setAttribute("aria-pressed", b.dataset.ch===state.ch));
+  const dt=document.querySelector('#tabs button[data-view="dropoff"]');
+  if(dt) dt.setAttribute("aria-pressed", false);
+  document.querySelectorAll(".sc").forEach(el=>el.style.display="");
+  const ci=CH.indexOf(state.ch);
+  document.getElementById("title").innerHTML =
+    esc(tabLabel(state.ch)) +
+    ' <span class="count">('+DATA.wells.length+" wells · "+DATA.n_valid.toLocaleString()+
+    " of "+DATA.n_total.toLocaleString()+" partitions valid"+blankNote()+')</span>';
+  document.getElementById("chan").innerHTML =
+    '<span class="dot" style="background:'+META.colours[state.ch]+'"></span>'+META.labels[state.ch];
+  const g=gatesFor(ci);
+  VALS=g.vals; state.thrW=g.thrW;
+  const saved=LAYOUT.gates[gateKey(state.ch)];
+  if(saved && isFinite(saved.ymax)) state.ymax=saved.ymax; else autoY();
+  syncInputs(); renderGateStrip(); render();
+}
+function syncInputs(){
+  const ym=document.getElementById("ymax");
+  if(document.activeElement!==ym) ym.value=state.ymax;
+}
+function remember(){
+  const wn={};
+  for(let w=0;w<DATA.wells.length;w++) wn[DATA.wells[w]]=Math.round(state.thrW[w]*100)/100;
+  LAYOUT.gates[gateKey(state.ch)]={ymax:state.ymax, thrW:wn};
+  saveLayout(); renderGateStrip();
+}
+function autoY(){
+  let mx=0; for(let i=0;i<VALS.length;i+=7) if(VALS[i]>mx) mx=VALS[i];
+  state.ymax=Math.max(1,Math.ceil(mx*1.12/10)*10);
+}
+/** one gate box per mix: the value when the mix is uniform, blank when it is not */
+function mixGate(mi){
+  const ws=mixWells(mi); if(!ws.length) return null;
+  const v=state.thrW[ws[0]];
+  return ws.every(w=>Math.abs(state.thrW[w]-v)<1e-9) ? Math.round(v*10)/10 : null;
+}
+function renderGateStrip(){
+  const el=document.getElementById("gates"); el.innerHTML="";
+  if(state.view!=="scatter" || !state.thrW) return;
+  LAYOUT.mixes.forEach((m,mi)=>{
+    const ws=mixWells(mi); if(!ws.length) return;
+    const g=mixGate(mi);
+    const d=document.createElement("div"); d.className="gate";
+    d.style.borderLeft="4px solid "+mixColour(mi);
+    d.innerHTML='<span class="nm">'+esc(m.name)+'</span>'+
+                '<span class="ct">'+esc(tnameIn(mi,state.ch))+" · "+ws.length+' wells</span>';
+    const inp=document.createElement("input"); inp.type="number"; inp.step="0.1";
+    inp.value = g===null ? "" : g;
+    if(g===null) inp.placeholder="per well";
+    inp.title = g===null ? "Gates differ between wells of this mix — type a value to level them"
+                         : "Gate for every well of this mix";
+    inp.onchange=()=>{ const v=parseFloat(inp.value); if(isFinite(v)) animateTo(v, ws); };
+    d.appendChild(inp);
+    const b=document.createElement("button"); b.className="sm"; b.textContent="Auto";
+    b.title="Midpoint between the negative and positive clusters, over this mix only";
+    b.onclick=()=>animateTo(autoThrFor(VALS, ws), ws);
+    d.appendChild(b);
+    el.appendChild(d);
+  });
+  const un=mixWells(-1);
+  if(un.length){
+    const d=document.createElement("div"); d.className="gate";
+    d.style.borderLeft="4px solid "+mixColour(-1);
+    d.innerHTML='<span class="nm" style="color:var(--warn)">'+un.length+' wells in no mix</span>'+
+      '<span class="ct">still gated, but left out of drop-off — assign them under '+
+      'Reaction mixes</span>';
+    el.appendChild(d);
+  }
+}
+function render(){
+  const main=document.getElementById("main"); main.innerHTML=""; CELLS=[];
+  const nw=DATA.wells.length;
+  for(let a=0;a<nw;a+=PER_ROW){
+    const b=Math.min(a+PER_ROW,nw);
+    const row=document.createElement("div"); row.className="plotrow";
+    const yt=document.createElement("div"); yt.className="ytitle";
+    yt.style.height=(H+62)+"px";
+    yt.innerHTML='<span>Fluorescence intensity [RFU]</span>';
+    row.appendChild(yt);
+    const ax=document.createElement("div"); ax.className="axis";
+    ax.style.height=(H+62)+"px";
+    for(let k=0;k<=5;k++){
+      const v=state.ymax*k/5, y=H-(v/state.ymax)*H;
+      const l=document.createElement("div"); l.className="lab";
+      l.style.top=(y+62)+"px"; l.textContent=Math.round(v);
+      ax.appendChild(l);
+    }
+    row.appendChild(ax);
+    const wrap=document.createElement("div"); wrap.className="wells";
+    wrap.style.gridTemplateColumns="repeat("+PER_ROW+",minmax(0,1fr))";
+    for(let w=a;w<b;w++) wrap.appendChild(wellEl(w, w===b-1 && (b-a)===PER_ROW));
+    for(let k=b-a;k<PER_ROW;k++){
+      const f=document.createElement("div"); f.className="blank"; wrap.appendChild(f);
+    }
+    row.appendChild(wrap);
+    main.appendChild(row);
+  }
+  const x=document.createElement("div"); x.className="xlab"; x.textContent="Analyzed partition";
+  main.appendChild(x);
+  const h=document.createElement("div"); h.className="hint";
+  h.textContent="Hover a plot to move the gate, click to set it. Esc or move away cancels. "+
+    "The segment above decides how far a click reaches.";
+  main.appendChild(h);
+  requestAnimationFrame(()=>{ CELLS.forEach(c=>{ sizeCanvas(c); drawPoints(c); paint(c); }); });
+}
+function wellEl(w,isLast){
+  const mi=MIXOF[w], m=LAYOUT.mixes[mi];
+  const d=document.createElement("div");
+  d.className="well"+(isLast?" last":"")+(mi<0?" unassigned":"");
+  const tag = m ? '<span class="mixtag" style="background:'+mixColour(mi)+'">'+esc(m.name)+'</span>'
+                : '<span class="mixtag" style="background:'+mixColour(-1)+'">no mix</span>';
+  d.innerHTML=
+    '<div class="whead" style="border-top-color:'+mixColour(mi)+'">'+
+      '<div><span class="wid">'+DATA.wells[w]+'</span><span class="badge">'+
+        String(w+1).padStart(2,"0")+'</span>'+tag+'</div>'+
+      '<div class="sm" title="'+esc(DATA.samples[w])+'">'+esc(DATA.samples[w])+'</div>'+
+      '<div class="sm">Ref.: Std-Ref</div>'+
+    '</div>';
+  const cv=document.createElement("canvas"); cv.style.height=H+"px";
+  d.appendChild(cv);
+  const f=document.createElement("div"); f.className="wfoot";
+  d.appendChild(f);
+  const cell={w, el:d, cv, foot:f, buf:document.createElement("canvas"), css:0, dpr:1};
+  CELLS.push(cell);
+  cv.addEventListener("mousemove",ev=>onHover(cell,ev));
+  cv.addEventListener("mouseleave",endHover);
+  cv.addEventListener("click",ev=>{ onHover(cell,ev); commitHover(); });
+  return d;
+}
+function sizeCanvas(c){
+  const dpr=window.devicePixelRatio||1, cssW=c.cv.clientWidth||60;
+  c.css=cssW; c.dpr=dpr;
+  c.cv.width=Math.max(1,Math.round(cssW*dpr)); c.cv.height=Math.round(H*dpr);
+  c.buf.width=c.cv.width; c.buf.height=c.cv.height;
+}
+function drawPoints(c){
+  const g=c.buf.getContext("2d");
+  g.setTransform(c.dpr,0,0,c.dpr,0,0);
+  g.clearRect(0,0,c.css,H);
+  const s=DATA.starts[c.w], e=DATA.ends[c.w]; if(s<0) return;
+  const n=e-s, ym=state.ymax;
+  const step=Math.max(1,Math.floor(n/(c.css*14)));
+  g.fillStyle="#8b8f94";
+  for(let i=s;i<e;i+=step){
+    const y=H-(VALS[i]/ym)*H;
+    if(y<-2||y>H+2) continue;
+    g.fillRect(((i-s)/n)*c.css, y, 1, 1);
+  }
+}
+function paint(c){
+  const g=c.cv.getContext("2d");
+  g.setTransform(1,0,0,1,0,0);
+  g.clearRect(0,0,c.cv.width,c.cv.height);
+  g.drawImage(c.buf,0,0);
+  g.setTransform(c.dpr,0,0,c.dpr,0,0);
+  const s=DATA.starts[c.w], e=DATA.ends[c.w]; if(s<0) return;
+  const n=e-s, ym=state.ymax, thr=thrOf(c.w), colour=META.colours[state.ch];
+  const step=Math.max(1,Math.floor(n/(c.css*14)));
+  g.fillStyle=colour;
+  for(let i=s;i<e;i+=step){
+    const v=VALS[i]; if(v<=thr) continue;
+    const y=H-(v/ym)*H; if(y<-2||y>H+2) continue;
+    g.fillRect(((i-s)/n)*c.css, y, 1, 1);
+  }
+  const ty=H-(thr/ym)*H;
+  if(ty>=-1&&ty<=H+1){
+    const live = state.preview!==null && inScope(c.w);
+    g.strokeStyle=colour; g.lineWidth=live?1.6:1;
+    if(live) g.setLineDash([4,3]);
+    g.beginPath(); g.moveTo(0,ty+.5); g.lineTo(c.css,ty+.5); g.stroke();
+    g.setLineDash([]);
+  }
+  const st=wellStats(c.w);
+  c.foot.innerHTML='<b>'+st.pct.toFixed(1)+'%</b> ('+st.pos.toLocaleString()+')<br>'+
+     (isFinite(st.cp)?Math.round(st.cp).toLocaleString():"—")+' cp/µL'+
+     '<br><span class="thr">gate '+st.thr.toFixed(1)+'</span>';
+}
+function repaintAll(){ CELLS.forEach(paint); }
+let rafPending=false;
+function onHover(c,ev){
+  const r=c.cv.getBoundingClientRect();
+  const y=Math.min(H,Math.max(0,(ev.clientY-r.top)*(H/r.height)));
+  state.hot=c.w;
+  state.preview=Math.round((1-y/H)*state.ymax*10)/10;
+  CELLS.forEach(x=>x.el.classList.toggle("hot", inScope(x.w)));
+  if(!rafPending){
+    rafPending=true;
+    requestAnimationFrame(()=>{
+      rafPending=false;
+      if(state.mode==="one"){ const t=CELLS.find(x=>x.w===state.hot); if(t) paint(t); }
+      else repaintAll();
+    });
+  }
+}
+function endHover(){
+  if(state.preview===null) return;
+  state.preview=null; state.hot=-1;
+  CELLS.forEach(x=>x.el.classList.remove("hot"));
+  syncInputs(); repaintAll();
+}
+function commitHover(){
+  if(state.preview===null) return;
+  const v=state.preview, w=state.hot, mode=state.mode;
+  const targets = mode==="one" ? [w]
+                : mode==="all" ? Array.from({length:DATA.wells.length},(_,i)=>i)
+                : mixWells(MIXOF[w]);
+  state.preview=null; state.hot=-1;
+  CELLS.forEach(x=>x.el.classList.remove("hot"));
+  targets.forEach(t=>{ state.thrW[t]=v; });
+  remember(); syncInputs(); repaintAll();
+}
+function animateTo(target, wells){
+  const list = wells && wells.length ? wells
+             : Array.from({length:DATA.wells.length},(_,i)=>i);
+  const from={}; list.forEach(w=>{ from[w]=state.thrW[w]; });
+  const t0=performance.now(), dur=170;
+  (function step(now){
+    const k=Math.min(1,(now-t0)/dur), e=1-Math.pow(1-k,3);
+    list.forEach(w=>{ state.thrW[w]=from[w]+(target-from[w])*e; });
+    repaintAll();
+    if(k<1) requestAnimationFrame(step);
+    else { list.forEach(w=>{ state.thrW[w]=target; }); repaintAll(); remember(); }
+  })(t0);
+}
+
+/* ================= drop-off view ================= */
+function nestedOrder(mi){
+  const r=LAYOUT.mixes[mi].roles||{};
+  return CH.filter(c=>r[c] && r[c].role==="nested").sort((a,b)=>r[a].rank-r[b].rank);
+}
+function hkChannel(mi){
+  const r=LAYOUT.mixes[mi].roles||{};
+  return CH.find(c=>r[c] && r[c].role==="hk")||null;
+}
+/** classify every partition and work out the nested concentrations, per well of one mix */
+function computeDropoff(mi){
+  const order=nestedOrder(mi), hk=hkChannel(mi);
+  const cols=order.concat(hk?[hk]:[]);
+  const chans={};
+  cols.forEach(c=>{ chans[c]=channelData(CH.indexOf(c)); });
+  const k=order.length;
+  const rows=[];
+  mixWells(mi).forEach(w=>{
+    const s=DATA.starts[w], e=DATA.ends[w];
+    if(s<0) return;
+    const n=e-s, vpart=DATA.cycled[w]/DATA.npart[w];
+    const lam=c=>{
+      const vals=chans[c].vals, t=chans[c].thrW[w];
+      let p=0; for(let i=s;i<e;i++) if(vals[i]>t) p++;
+      const f=p/n;
+      return {pos:p, frac:f, lam: f>=1?Infinity:-Math.log(Math.max(1-f,1e-12)),
+              cp: f<=0?0 : (f>=1?Infinity : -Math.log(1-f)/vpart)};
+    };
+    const per={}; cols.forEach(c=>per[c]=lam(c));
+    const counts=new Int32Array(1<<k);
+    for(let i=s;i<e;i++){
+      let m=0;
+      for(let j=0;j<k;j++){
+        const c=order[j];
+        if(chans[c].vals[i] > chans[c].thrW[w]) m |= (1<<j);
+      }
+      counts[m]++;
+    }
+    // a molecule carrying rank j also carries every higher rank, so the only
+    // patterns a partition can legitimately show are suffixes {j..k-1}
+    const suffix=[]; let consistent=0;
+    for(let j=k;j>=0;j--){
+      let m=0; for(let q=j;q<k;q++) m|=(1<<q);
+      suffix.push({from:j, mask:m, n:counts[m]});
+      consistent+=counts[m];
+    }
+    const inconsistent=n-consistent;
+    // P(pattern j) = (1 - exp(-m_j)) * exp(-S_{j-1}); invert for m_j. The exp(+S)
+    // factor undoes masking -- a longer transcript sharing the partition hides the
+    // shorter one, since the target sets are nested, so the raw count under-reads.
+    const classes=[];
+    let prev=0;
+    for(let j=0;j<k;j++){
+      let mk=0; for(let q=j;q<k;q++) mk|=(1<<q);
+      const nj=counts[mk], inner=1-(nj/n)*Math.exp(prev);
+      classes.push({label: j===0 ? tnameIn(mi,order[j])
+                                 : tnameIn(mi,order[j])+" not "+tnameIn(mi,order[j-1]),
+                    nj, frac: nj/n,
+                    cp: inner>0 ? -Math.log(inner)/vpart : Infinity,
+                    raw: nj/n/vpart,
+                    sub: (per[order[j]].lam-prev)/vpart});
+      prev=per[order[j]].lam;
+    }
+    const occupancy = per[order[k-1]].lam;
+    rows.push({w, per, classes, suffix, inconsistent, n, vpart, occupancy,
+               counts: Array.from(counts), hk: hk?per[hk]:null});
+  });
+  return {rows, order, hk, k, mi};
+}
+function renderDropoff(){
+  document.getElementById("title").innerHTML =
+    'Drop-off <span class="count">(nested transcript classes · '+LAYOUT.mixes.length+
+    ' mix'+(LAYOUT.mixes.length===1?"":"es")+')</span>';
+  document.getElementById("chan").innerHTML =
+    '<span style="color:var(--muted)">Counts come from the gates set on each channel tab, per mix; '+
+    'set those first, then come back here. Target names and nesting live under '+
+    '<b>Reaction mixes</b>.</span>';
+  const main=document.getElementById("main"); main.innerHTML="";
+
+  const xcl=document.createElement("label"); xcl.className="note"; xcl.style.cursor="pointer";
+  xcl.innerHTML='<input type="checkbox" id="xchk" '+(state.crosscheck?"checked":"")+'> '+
+    "cross-check each class against the channel-difference route";
+  main.appendChild(xcl);
+
+  LAYOUT.mixes.forEach((m,mi)=>{
+    const ws=mixWells(mi); if(!ws.length) return;
+    const h=document.createElement("h4");
+    h.innerHTML='<span class="mixtag" style="background:'+mixColour(mi)+';margin:0 6px 0 0">'+
+      esc(m.name)+'</span> '+ws.length+' wells';
+    main.appendChild(h);
+    const order=nestedOrder(mi), hk=hkChannel(mi);
+    const chain=document.createElement("div"); chain.className="chain";
+    if(order.length<2){
+      chain.innerHTML='<b>No nesting set for this mix yet</b>, so there is nothing to compute. '+
+        'Open <b>Reaction mixes…</b> and either apply a known panel, or name the targets and '+
+        'mark at least two of them <i>nested</i> by hand. Order them by where the amplicon sits: '+
+        '1 = the target carried by the fewest transcripts (most 5′), the last = the one '+
+        'carried by all of them (most 3′). Nothing here is assumed for you — the chain '+
+        'decides which target masks which, so a wrong one changes these numbers silently.';
+      main.appendChild(chain); return;
+    }
+    chain.innerHTML="Nesting assumed: "+
+      order.map(c=>"<code>"+esc(tnameIn(mi,c))+"</code>").join(" ⊂ ")+
+      " — every molecule carrying a target also carries the ones after it."+
+      (hk?" Housekeeper: <code>"+esc(tnameIn(mi,hk))+"</code> (excluded from the nesting).":"");
+    main.appendChild(chain);
+    main.appendChild(dropoffTable(computeDropoff(mi)));
+  });
+
+  document.getElementById("xchk").onchange=e=>{
+    state.crosscheck=e.target.checked;
+    try{localStorage.setItem("qv_crosscheck",e.target.checked?"1":"");}catch{}
+    renderDropoff();
+  };
+
+  const n1=document.createElement("div"); n1.className="note";
+  n1.innerHTML="<b>partitions</b> is the direct count: partitions whose pattern is exactly that "+
+    "class, which is what a single well tells you about a single molecule. <b>cp/µL</b> is that "+
+    "count corrected for occupancy — necessary because the target sets are nested, so a longer "+
+    "transcript sharing a partition masks a shorter one and the raw count under-reads. "+
+    "<b>occupancy</b> is total molecules per partition for the whole chain; it is the size of that "+
+    "correction, and it is flagged above 1.5 where the masking starts to dominate. High occupancy "+
+    "is not saturation on its own — Poisson precision stays flat out to about 98% positive. "+
+    "<b>inconsistent</b> counts partitions whose pattern cannot come from nested molecules at all "+
+    "(a rarer target positive while a commoner one is negative) — above a few percent, the "+
+    "chain or a gate is wrong and nothing in that row can be trusted. "+
+    "The cross-check column compares against taking each channel’s own Poisson concentration "+
+    "and subtracting the next rarer one; the two are the same formula when the nesting holds "+
+    "exactly, so the gap is the violation, not a second opinion.";
+  main.appendChild(n1);
+
+  const h4b=document.createElement("h4"); h4b.textContent="Partition patterns";
+  main.appendChild(h4b);
+  const pick=document.createElement("select");
+  LAYOUT.mixes.forEach((m,mi)=>{
+    if(nestedOrder(mi).length<2) return;
+    mixWells(mi).forEach(w=>{
+      const o=document.createElement("option");
+      o.value=mi+":"+w;
+      o.textContent=DATA.wells[w]+" — "+DATA.samples[w]+" ("+m.name+")";
+      pick.appendChild(o);
+    });
+  });
+  if(!pick.options.length) return;
+  const want=state.patWell;
+  pick.value = want!==null && want!==undefined ? want : pick.options[0].value;
+  if(!pick.value) pick.value=pick.options[0].value;
+  main.appendChild(pick);
+  const box=document.createElement("div"); main.appendChild(box);
+  const drawPat=()=>{
+    state.patWell=pick.value;
+    const parts=pick.value.split(":");
+    const mi=+parts[0], w=+parts[1];
+    const R=computeDropoff(mi);
+    const r=R.rows.find(x=>x.w===w);
+    box.innerHTML="";
+    if(r) box.appendChild(patternTable(R,r));
+  };
+  pick.onchange=drawPat; drawPat();
+}
+function dropoffTable(R){
+  const mi=R.mi, xc=state.crosscheck;
+  const t=document.createElement("table"); t.className="grid";
+  const first=R.rows[0];
+  if(!first){ t.innerHTML="<tr><td>no wells</td></tr>"; return t; }
+  let head='<tr><th class="lab">Well</th><th class="lab">Sample</th>';
+  first.classes.forEach(cl=>{
+    head+='<th class="derived">'+esc(cl.label)+
+          '<br><span style="font-weight:400">partitions</span></th>';
+    head+='<th class="derived">'+esc(cl.label)+
+          '<br><span style="font-weight:400">cp/µL</span></th>';
+    if(xc) head+='<th class="derived">'+esc(cl.label)+
+          '<br><span style="font-weight:400">Δ vs subtraction</span></th>';
+  });
+  if(R.hk) head+='<th>'+esc(tnameIn(mi,R.hk))+
+                 '<br><span style="font-weight:400">cp/µL</span></th>';
+  head+='<th>occupancy<br><span style="font-weight:400">mol/partition</span></th>';
+  head+='<th>inconsistent<br><span style="font-weight:400">partitions</span></th></tr>';
+  let body="";
+  R.rows.forEach((r,i)=>{
+    body+='<tr class="'+(i%2?"alt":"")+'"><td class="lab">'+DATA.wells[r.w]+
+          '</td><td class="lab">'+esc(DATA.samples[r.w])+'</td>';
+    r.classes.forEach(cl=>{
+      body+='<td class="derived">'+cl.nj.toLocaleString()+'</td>';
+      body+='<td class="derived '+(cl.cp<0?"neg":"")+'">'+fmt(cl.cp)+'</td>';
+      if(xc){
+        const d = cl.sub ? 100*(cl.cp-cl.sub)/Math.abs(cl.sub) : NaN;
+        body+='<td class="derived '+(Math.abs(d)>10?"neg":"")+'">'+
+              (isFinite(d)?(d>0?"+":"")+d.toFixed(1)+"%":"—")+'</td>';
+      }
+    });
+    if(R.hk) body+='<td>'+fmt(r.hk.cp)+'</td>';
+    body+='<td class="'+(r.occupancy>1.5?"neg":"")+'">'+r.occupancy.toFixed(2)+'</td>';
+    const pc=100*r.inconsistent/r.n;
+    body+='<td class="'+(pc>5?"neg":"")+'">'+r.inconsistent.toLocaleString()+
+          ' ('+pc.toFixed(1)+'%)</td></tr>';
+  });
+  t.innerHTML=head+body;
+  return t;
+}
+function patternTable(R,r){
+  const mi=R.mi, box=document.createElement("div");
+  const pt=document.createElement("table"); pt.className="grid";
+  let ph='<tr><th class="lab">Pattern</th><th>partitions</th><th>% of well</th>'+
+         '<th>cp/µL</th><th>meaning</th></tr>';
+  let pb="";
+  r.suffix.forEach((sx,i)=>{
+    const names=R.order.slice(sx.from).map(c=>tnameIn(mi,c));
+    const cl = sx.from<R.order.length ? r.classes[sx.from] : null;
+    pb+='<tr class="'+(i%2?"alt":"")+'"><td class="lab">'+
+      R.order.map((c,j)=> (sx.mask>>j&1) ? "●" : "○").join(" ")+'</td>'+
+      '<td>'+sx.n.toLocaleString()+'</td><td>'+(100*sx.n/r.n).toFixed(2)+'</td>'+
+      '<td>'+(cl?fmt(cl.cp):"—")+'</td>'+
+      '<td class="lab">'+(names.length?esc(names.join(" + ")):"negative for all")+'</td></tr>';
+  });
+  pb+='<tr><td class="lab">other</td><td class="'+(r.inconsistent?"neg":"")+'">'+
+      r.inconsistent.toLocaleString()+'</td>'+
+      '<td>'+(100*r.inconsistent/r.n).toFixed(2)+'</td><td>—</td>'+
+      '<td class="lab">impossible under the stated nesting</td></tr>';
+  pt.innerHTML=ph+pb;
+  box.appendChild(pt);
+  const leg=document.createElement("div"); leg.className="note";
+  leg.innerHTML="Columns, left to right: "+R.order.map(c=>esc(tnameIn(mi,c))).join(", ")+
+    ". ● positive, ○ negative. Each row is one transcript class, read off single "+
+    "partitions. This well holds <b>"+r.occupancy.toFixed(2)+"</b> molecules per partition, so "+
+    "the cp/µL column scales the count up for the longer transcripts that masked each class.";
+  box.appendChild(leg);
+
+  if(r.inconsistent>0){
+    const k=R.order.length, bad=[];
+    for(let m=1;m<(1<<k);m++){
+      if(!r.counts[m]) continue;
+      let jmin=-1; for(let j=0;j<k;j++) if(m>>j&1){ jmin=j; break; }
+      const missing=[]; for(let q=jmin;q<k;q++) if(!(m>>q&1)) missing.push(q);
+      if(!missing.length) continue;
+      bad.push({mask:m, n:r.counts[m],
+                has:[...Array(k).keys()].filter(j=>m>>j&1), missing});
+    }
+    bad.sort((a,b)=>b.n-a.n);
+    const h5=document.createElement("h5");
+    h5.textContent="How the "+r.inconsistent.toLocaleString()+
+      " inconsistent partitions break down";
+    box.appendChild(h5);
+    const bt=document.createElement("table"); bt.className="grid";
+    let bh='<tr><th class="lab">Pattern</th><th>partitions</th><th>% of well</th>'+
+           '<th>% of inconsistent</th><th class="lab">what is missing</th></tr>';
+    let bb="";
+    bad.forEach((x,i)=>{
+      bb+='<tr class="'+(i%2?"alt":"")+'"><td class="lab">'+
+        R.order.map((c,j)=>(x.mask>>j&1)?"●":"○").join(" ")+'</td>'+
+        '<td class="neg">'+x.n.toLocaleString()+'</td>'+
+        '<td>'+(100*x.n/r.n).toFixed(2)+'</td>'+
+        '<td>'+(100*x.n/r.inconsistent).toFixed(1)+'</td>'+
+        '<td class="lab">'+esc(x.has.map(j=>tnameIn(mi,R.order[j])).join(" + "))+' without '+
+        esc(x.missing.map(j=>tnameIn(mi,R.order[j])).join(" + "))+'</td></tr>';
+    });
+    bt.innerHTML=bh+bb;
+    box.appendChild(bt);
+    const bn=document.createElement("div"); bn.className="note";
+    bn.innerHTML="Every row here is a partition carrying a target without one that the stated "+
+      "nesting says must come with it. The usual causes, in order of likelihood: a "+
+      "<b>false positive</b> in the target that is present (raise its gate on its channel "+
+      "tab and watch the row shrink), a <b>false negative</b> in the target that is missing "+
+      "(a failing assay — the row will not shrink), or the <b>chain order is wrong</b>. "+
+      "A dominant single row points at one assay; spread evenly across rows points at the order.";
+    box.appendChild(bn);
+  }
+  return box;
+}
+function fmt(v){
+  if(!isFinite(v)) return "—";
+  const a=Math.abs(v);
+  return a>=1000 ? Math.round(v).toLocaleString() : a>=10 ? v.toFixed(1) : v.toFixed(2);
+}
+
+/* ================= matrix view (read-only) ================= */
+function buildMx(){
+  const t=document.getElementById("mxtab");
+  const K=activeK();
+  document.getElementById("mxwhich").innerHTML = CFG
+    ? "<b>"+esc(CFG.label)+"</b> — exposures "+
+      CH.map(c=>c+" "+CFG.exposures[c]).join(" / ")+" ms, gains "+
+      CH.map(c=>c+CFG.gains[c]).join("/")+". Fitted on "+esc(CFG.fitted_on)+
+      ". Also seen as: "+esc(CFG.also_known_as)+"."
+    : "<b>No correction is being applied.</b> The table below is empty.";
+  let h="<tr><th>into ↓&nbsp;&nbsp;from →</th>"+
+        CH.map(c=>"<th>"+META.labels[c]+"</th>").join("")+"</tr>";
+  CH.forEach((ci,i)=>{
+    h+="<tr><th>"+META.labels[ci]+"</th>";
+    CH.forEach((cj,j)=>{
+      if(i===j){ h+='<td class="diag">—</td>'; return; }
+      const weak = CFG && CFG.weak_sources && CFG.weak_sources.indexOf(cj)>=0;
+      const v = K ? K[i][j] : 0;
+      h+='<td class="'+(weak?"weak":"")+'" title="'+
+         (weak?"this source column rests on thin evidence":"")+'">'+v.toFixed(4)+'</td>';
+    });
+    h+="</tr>";
+  });
+  t.innerHTML=h;
+  document.getElementById("mxweak").innerHTML = CFG && CFG.weak_note
+    ? "Shaded columns: "+esc(CFG.weak_note) : "";
+}
+
+/* ================= reaction mixes dialog ================= */
+function renderMixes(){
+  const host=document.getElementById("mixlist"); host.innerHTML="";
+  LAYOUT.mixes.forEach((m,mi)=>{
+    const row=document.createElement("div"); row.className="mixrow";
+    row.style.borderLeftColor=mixColour(mi);
+    const top=document.createElement("div"); top.className="top";
+    const nm=document.createElement("input"); nm.type="text"; nm.value=m.name;
+    nm.onchange=()=>{ m.name=nm.value.trim()||("Mix "+(mi+1)); saveLayout(); renderMixes();
+                      buildTabs(); renderGateStrip(); };
+    const ct=document.createElement("span"); ct.className="ct";
+    ct.textContent=mixWells(mi).length+" wells";
+    const sel=document.createElement("button"); sel.className="sm";
+    sel.textContent = mi===state.curMix ? "● editing wells" : "edit wells";
+    if(mi===state.curMix){ sel.style.background=mixColour(mi); sel.style.color="#fff";
+                           sel.style.borderColor=mixColour(mi); }
+    sel.onclick=()=>{ state.curMix=mi; renderMixes(); };
+    const del=document.createElement("button"); del.className="sm"; del.textContent="Remove";
+    del.disabled = LAYOUT.mixes.length<2;
+    del.title = del.disabled ? "A plate needs at least one mix" : "";
+    del.onclick=()=>{
+      if(!confirm("Remove “"+m.name+"”? Its wells go back to no mix. "+
+                  "Gates already set are kept.")) return;
+      LAYOUT.mixes.splice(mi,1);
+      if(state.curMix>=LAYOUT.mixes.length) state.curMix=0;
+      computeMixOf(); saveLayout(); renderMixes(); buildTabs(); renderView();
+    };
+    top.appendChild(nm); top.appendChild(ct); top.appendChild(sel);
+    const sp=document.createElement("span"); sp.className="spacer"; top.appendChild(sp);
+    top.appendChild(del);
+    row.appendChild(top);
+
+    // preset picker: fills in the target names and the nesting for a known panel, so the
+    // common case is one click without the tool having assumed anything on its own
+    const presets=(META.presets||[]);
+    if(presets.length){
+      const pr=document.createElement("div"); pr.className="note";
+      pr.style.margin="0 0 8px";
+      pr.appendChild(document.createTextNode("Start from a known panel: "));
+      const ps=document.createElement("select");
+      const none=document.createElement("option");
+      none.value=""; none.textContent="choose…"; ps.appendChild(none);
+      presets.forEach((p,pi)=>{ const o=document.createElement("option");
+        o.value=pi; o.textContent=p.name; o.title=p.note||""; ps.appendChild(o); });
+      const go=document.createElement("button"); go.className="sm"; go.textContent="Apply";
+      go.disabled=true;
+      ps.onchange=()=>{ go.disabled = ps.value===""; };
+      go.onclick=()=>{
+        const p=presets[+ps.value]; if(!p) return;
+        m.targets=Object.assign(defaultTargets(), p.targets||{});
+        m.roles=Object.assign(defaultRoles(), JSON.parse(JSON.stringify(p.roles||{})));
+        saveLayout(); renderMixes(); buildTabs(); renderGateStrip();
+      };
+      pr.appendChild(ps); pr.appendChild(document.createTextNode(" ")); pr.appendChild(go);
+      const hint=document.createElement("span");
+      hint.style.marginLeft="8px";
+      hint.textContent="sets the names and the nesting — check both against the mix sheet";
+      pr.appendChild(hint);
+      row.appendChild(pr);
+    }
+
+    const tgt=document.createElement("div"); tgt.className="tgt";
+    CH.forEach(c=>{
+      const one=document.createElement("div"); one.className="one";
+      one.innerHTML='<span class="dot" style="background:'+META.colours[c]+'" title="'+
+                    META.labels[c]+'"></span>';
+      const nmi=document.createElement("input"); nmi.type="text"; nmi.value=tnameIn(mi,c);
+      nmi.title=META.labels[c]+" target name in this mix";
+      nmi.onchange=()=>{ m.targets=m.targets||{};
+                         m.targets[c]=nmi.value.trim()||META.labels[c];
+                         saveLayout(); buildTabs(); renderGateStrip(); };
+      one.appendChild(nmi);
+      const rs=document.createElement("select");
+      [["nested","nested"],["hk","housekeeper"],["ignore","ignore"]].forEach(pair=>{
+        const o=document.createElement("option"); o.value=pair[0]; o.textContent=pair[1];
+        if(m.roles[c] && m.roles[c].role===pair[0]) o.selected=true; rs.appendChild(o);
+      });
+      rs.onchange=()=>{
+        m.roles[c]=m.roles[c]||{role:"ignore",rank:0};
+        m.roles[c].role=rs.value;
+        if(rs.value==="nested" && !m.roles[c].rank)
+          m.roles[c].rank=Math.max(0,...CH.map(x=>(m.roles[x]||{}).rank||0))+1;
+        if(rs.value==="hk") CH.forEach(x=>{
+          if(x!==c && m.roles[x] && m.roles[x].role==="hk") m.roles[x].role="ignore"; });
+        saveLayout(); renderMixes();
+      };
+      one.appendChild(rs);
+      const rk=document.createElement("input"); rk.type="number";
+      rk.min="1"; rk.max="5"; rk.step="1"; rk.style.width="42px";
+      rk.value=(m.roles[c]||{}).rank||"";
+      rk.disabled = !(m.roles[c] && m.roles[c].role==="nested");
+      rk.title="Order 5′→3′: 1 = carried by the fewest transcripts";
+      rk.onchange=()=>{ m.roles[c].rank=+rk.value||1; saveLayout(); renderMixes(); };
+      one.appendChild(rk);
+      tgt.appendChild(one);
+    });
+    row.appendChild(tgt);
+    host.appendChild(row);
+  });
+  host.appendChild(plateMap());
+}
+/** clickable plate map: click a well to put it in the mix being edited, click again to clear */
+function plateMap(){
+  const wrap=document.createElement("div");
+  const cur=LAYOUT.mixes[state.curMix];
+  const lab=document.createElement("div"); lab.className="note";
+  lab.innerHTML = cur
+    ? 'Click a well to move it into <b style="color:'+mixColour(state.curMix)+'">'+esc(cur.name)+
+      '</b>; click it again to take it out of every mix. The row and column headers set a whole '+
+      'row or column at once.'
+    : "Add a mix first.";
+  wrap.appendChild(lab);
+  if(!cur) return wrap;
+  const rows=[...new Set(Array.from(DATA.wells).map(w=>w[0]))].sort();
+  const colsN=[...new Set(Array.from(DATA.wells).map(w=>+w.slice(1)))].sort((a,b)=>a-b);
+  const at={}; DATA.wells.forEach((w,i)=>{ at[w]=i; });
+  const t=document.createElement("table"); t.className="map";
+  const setWells=(list,on)=>{
+    LAYOUT.mixes.forEach(m=>{ m.wells=(m.wells||[]).filter(w=>list.indexOf(w)<0); });
+    if(on) cur.wells=(cur.wells||[]).concat(list);
+    computeMixOf(); saveLayout(); renderMixes(); buildTabs();
+    if(state.view==="scatter"){ renderGateStrip(); render(); } else renderDropoff();
+  };
+  let h="<tr><th></th>";
+  colsN.forEach(c=>{ h+='<th><button class="plain" data-col="'+c+'">'+c+'</button></th>'; });
+  h+="</tr>";
+  rows.forEach(r=>{
+    h+='<tr><th><button class="plain" data-row="'+r+'">'+r+'</button></th>';
+    colsN.forEach(c=>{
+      const wn=r+c;
+      if(at[wn]===undefined){ h+='<td class="empty"></td>'; return; }
+      const mi=MIXOF[at[wn]];
+      const bg = mi<0 ? "#fff" : mixColour(mi);
+      const fg = mi<0 ? "var(--muted)" : "#fff";
+      h+='<td><button data-well="'+wn+'" style="background:'+bg+';color:'+fg+'" title="'+
+         esc(DATA.samples[at[wn]])+'">'+wn+'</button></td>';
+    });
+    h+="</tr>";
+  });
+  t.innerHTML=h;
+  t.querySelectorAll("button[data-well]").forEach(b=>b.onclick=()=>{
+    const wn=b.dataset.well, mi=MIXOF[at[wn]];
+    setWells([wn], mi!==state.curMix);
+  });
+  t.querySelectorAll("button[data-col]").forEach(b=>b.onclick=()=>{
+    const c=b.dataset.col;
+    setWells(Array.from(DATA.wells).filter(w=>w.slice(1)===c), true);
+  });
+  t.querySelectorAll("button[data-row]").forEach(b=>b.onclick=()=>{
+    const r=b.dataset.row;
+    setWells(Array.from(DATA.wells).filter(w=>w[0]===r), true);
+  });
+  wrap.appendChild(t);
+  return wrap;
+}
+
+/* ================= import ================= */
+async function doImport(files){
+  const st=document.getElementById("impstatus");
+  const list=Array.from(files);
+  if(!list.length) return;
+  const before=new Set(META.images.map(i=>i.id));
+  let last=null; const failed=[];
+  for(let i=0;i<list.length;i++){
+    const f=list[i];
+    st.textContent="Copying "+(i+1)+" of "+list.length+": "+f.name+"…";
+    try{
+      const r=await fetch("/api/import?name="+encodeURIComponent(f.name),
+                          {method:"POST", body:f});
+      const o=await r.json();
+      if(o.error) throw new Error(o.error);
+      last=o;
+    }catch(e){ failed.push(f.name+" ("+e.message+")"); }
+  }
+  if(last && last.meta){
+    META=last.meta;
+    buildPlateSel();
+    const fresh=META.images.filter(i=>!before.has(i.id));
+    st.innerHTML = (failed.length
+        ? '<span style="color:var(--bad)">Could not import: '+esc(failed.join("; "))+'</span><br>'
+        : "")+
+      (fresh.length
+        ? "Imported. New imaging step"+(fresh.length>1?"s":"")+": "+
+          esc(fresh.map(i=>i.plate+" img"+i.img).join(", "))
+        : "Copied, but no new complete export turned up. An export needs all five channels "+
+          "(G Y O R C) from the same run — check none are missing.");
+    if(fresh.length){
+      document.getElementById("impdlg").close();
+      await switchPlate(fresh[0].plate, fresh[0].id);
+    }
+  }else{
+    st.innerHTML='<span style="color:var(--bad)">Nothing imported: '+
+                 esc(failed.join("; "))+'</span>';
+  }
+}
+
+/* ================= wiring ================= */
+function setMode(m){
+  state.mode=m;
+  document.querySelectorAll("#modeseg button").forEach(b=>
+    b.setAttribute("aria-pressed", b.dataset.mode===m));
+  if(VALS && state.view==="scatter") repaintAll();
+}
+document.querySelectorAll("#modeseg button").forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
+document.getElementById("plate").onchange=e=>switchPlate(e.target.value);
+document.getElementById("ymax").onchange=e=>{
+  state.ymax=Math.max(1,+e.target.value); remember(); render(); };
+document.getElementById("yauto").onclick=()=>{ autoY(); syncInputs(); remember(); render(); };
+document.getElementById("mxclose").onclick=()=>document.getElementById("mxdlg").close();
+document.getElementById("mixopen").onclick=()=>{
+  renderMixes(); document.getElementById("mixdlg").showModal(); };
+document.getElementById("mixclose").onclick=()=>document.getElementById("mixdlg").close();
+document.getElementById("mixadd").onclick=()=>{
+  LAYOUT.mixes.push(newMix("Mix "+(LAYOUT.mixes.length+1), []));
+  state.curMix=LAYOUT.mixes.length-1;
+  computeMixOf(); saveLayout(); renderMixes(); buildTabs();
+};
+document.getElementById("impopen").onclick=()=>{
+  document.getElementById("impstatus").textContent="";
+  document.getElementById("impdlg").showModal();
+};
+document.getElementById("impclose").onclick=()=>document.getElementById("impdlg").close();
+document.getElementById("imppick").onclick=()=>document.getElementById("impfile").click();
+document.getElementById("impfile").onchange=e=>{ doImport(e.target.files); e.target.value=""; };
+document.getElementById("imprescan").onclick=async()=>{
+  const st=document.getElementById("impstatus");
+  st.textContent="Rescanning…";
+  try{
+    const o=await (await fetch("/api/rescan",{method:"POST"})).json();
+    META=o.meta; buildPlateSel();
+    st.textContent=META.images.length+" imaging step"+
+      (META.images.length===1?"":"s")+" found.";
+    if(META.images.length && !state.image){
+      document.getElementById("impdlg").close();
+      await switchPlate(META.images[0].plate, META.images[0].id);
+    }
+  }catch(e){ st.textContent="Rescan failed: "+e; }
+};
+/* drag and drop anywhere on the window */
+let dragDepth=0;
+const dropEl=document.getElementById("drop");
+function hasFiles(e){
+  return e.dataTransfer && Array.from(e.dataTransfer.types||[]).indexOf("Files")>=0;
+}
+window.addEventListener("dragenter",e=>{
+  if(!hasFiles(e)) return;
+  e.preventDefault(); dragDepth++; dropEl.classList.add("on");
+});
+window.addEventListener("dragover",e=>{ if(hasFiles(e)) e.preventDefault(); });
+window.addEventListener("dragleave",()=>{
+  if(--dragDepth<=0){ dragDepth=0; dropEl.classList.remove("on"); }
+});
+window.addEventListener("drop",e=>{
+  if(!e.dataTransfer || !e.dataTransfer.files.length) return;
+  e.preventDefault(); dragDepth=0; dropEl.classList.remove("on");
+  document.getElementById("impstatus").textContent="";
+  document.getElementById("impdlg").showModal();
+  doImport(e.dataTransfer.files);
+});
+document.getElementById("copy").onclick=()=>{
+  let out;
+  if(state.view==="dropoff"){
+    const lines=[];
+    LAYOUT.mixes.forEach((m,mi)=>{
+      if(!mixWells(mi).length || nestedOrder(mi).length<2) return;
+      const R=computeDropoff(mi);
+      const first=R.rows[0]; if(!first) return;
+      lines.push("mix\twell\tsample\t"+R.order.map(c=>tnameIn(mi,c)).join("\t")+"\t"+
+        first.classes.map(c=>c.label).join("\t")+(R.hk?"\t"+tnameIn(mi,R.hk):"")+
+        "\toccupancy\tinconsistent\tvalid");
+      R.rows.forEach(r=>{
+        lines.push(m.name+"\t"+DATA.wells[r.w]+"\t"+DATA.samples[r.w]+"\t"+
+          R.order.map(c=>r.per[c].cp.toFixed(1)).join("\t")+"\t"+
+          r.classes.map(c=>c.cp.toFixed(1)).join("\t")+
+          (R.hk?"\t"+r.hk.cp.toFixed(1):"")+
+          "\t"+r.occupancy.toFixed(3)+"\t"+r.inconsistent+"\t"+r.n);
+      });
+      lines.push("");
+    });
+    out=lines.join("\n");
+  }else{
+    out="mix\twell\tsample\ttarget\tvalid\tpositive\tpct\tcp_per_uL\tgate\tchannel\tcorrection\n";
+    for(let w=0;w<DATA.wells.length;w++){
+      const s=wellStats(w), mi=MIXOF[w];
+      out+=(mi<0?"":LAYOUT.mixes[mi].name)+"\t"+DATA.wells[w]+"\t"+DATA.samples[w]+"\t"+
+        (mi<0?"":tnameIn(mi,state.ch))+"\t"+s.n+"\t"+s.pos+"\t"+s.pct.toFixed(2)+"\t"+
+        (isFinite(s.cp)?s.cp.toFixed(1):"")+"\t"+s.thr.toFixed(1)+"\t"+state.ch+"\t"+
+        (CFG?CFG.id:"none")+"\n";
+    }
+  }
+  navigator.clipboard.writeText(out).then(()=>{
+    const b=document.getElementById("copy"), o=b.textContent;
+    b.textContent="Copied"; setTimeout(()=>{ b.textContent=o; },1200);
+  });
+};
+window.addEventListener("keydown",e=>{ if(e.key==="Escape") endHover(); });
+let rt; window.addEventListener("resize",()=>{ clearTimeout(rt);
+  rt=setTimeout(()=>{ if(state.view==="scatter")
+    CELLS.forEach(c=>{ sizeCanvas(c); drawPoints(c); paint(c); }); },150); });
+boot();
+</script>
+</body>
+</html>
