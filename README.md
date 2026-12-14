@@ -66,16 +66,30 @@ partitions in a single channel.
 ## Calibration
 
 Exposure configs, their crosstalk matrices and the assay presets are **not built in**. They are
-read from `calibration.json` beside `app.py`, because they are specific to one instrument and one
-assay. Copy [`calibration.example.json`](calibration.example.json) — which documents the whole
-format — to `calibration.json` and fill it in.
+read from the `calibration` folder beside `app.py`, because they are specific to one instrument and
+one assay.
 
-Without it the viewer still gates, counts and computes drop-off. It just applies no correction and
-offers no presets, and says so in the banner rather than quietly doing nothing.
+```
+calibration/
+  <config>.json           one exposure config: its matrix and its detection range
+  settings.json           shared settings (channel order, detection reference)
+  assays/<panel>.json     an assay panel: target names and nesting order
+```
 
-A malformed `calibration.json` stops the server with the reason, instead of starting half-applied:
-a bad matrix would silently corrupt every corrected value on every plate, which is worse than not
-starting.
+**One file per exposure config**, and the filename is the preset name — `HA_adapted.json` loads as
+`HA_adapted`. Add a config by dropping a file in; nothing else needs editing. Files whose names
+start with `_` or `.` are skipped, so [`_EXAMPLE.json`](calibration/_EXAMPLE.json),
+[`assays/_EXAMPLE.json`](calibration/assays/_EXAMPLE.json) and
+[`_README.md`](calibration/_README.md) document the format in place, next to the thing they
+describe. Copy an `_EXAMPLE.json` to a real name and fill it in.
+
+Without any calibration the viewer still gates, counts and computes drop-off. It just applies no
+correction and offers no presets, and says so in the banner rather than quietly doing nothing.
+
+A malformed calibration file stops the server with the reason, instead of starting half-applied: a
+bad matrix would silently corrupt every corrected value on every plate, which is worse than not
+starting. Checked on load: matrix shape and channel names, numeric cells, a zero diagonal, ordered
+detection bounds, duplicate preset names, and **overlapping detection ranges** between configs.
 
 ### What a matrix is
 
@@ -114,8 +128,8 @@ The score is the median, over the non-reference channels, of
 time, so configs using different relative exposures land at different scores; being a ratio, it
 ignores plate format.
 
-Run your plates once, read each score off the banner, and give each config a range in
-`calibration.json` with clear air between them. **A score in no config's range means no
+Run your plates once, read each score off the banner, and give each config's file a
+`score_min`/`score_max` range with clear air between them. **A score in no config's range means no
 correction** — deliberately. A plate corrected with the wrong matrix looks entirely plausible, so
 declining beats guessing, and an uncharacterised config should not be guessed into a characterised
 one. The banner always shows the score and whether the config was detected or chosen, and turns
@@ -152,8 +166,9 @@ which target masks which, which sets the occupancy correction, so a wrong chain 
 drop-off numbers without complaining. A new mix has no chain, and drop-off says so rather than
 computing something plausible.
 
-Panels you use repeatedly go in `assay_presets` in `calibration.json` and apply in one click, names
-and nesting together, from **Reaction mixes… → Start from a known panel**.
+Panels you use repeatedly go in `calibration/assays/` — one file per panel, the filename being its
+name — and apply in one click, names and nesting together, from **Reaction mixes… → Start from a
+known panel**.
 
 ## Drop-off
 
@@ -182,7 +197,7 @@ partitions break down and what each cause looks like.
 |---|---|---|
 | plates | `data/` | no |
 | mixes, target names, nesting, gates | `data/.qv_layouts/<plate>.json` | no |
-| calibration | `calibration.json` | no |
+| calibration | `calibration/*.json`, `calibration/assays/*.json` | no (templates only) |
 | parsed-export cache | `.cache/` | no |
 
 Layouts are plain JSON next to the data on purpose: gates are the expensive thing about a plate,
@@ -196,9 +211,10 @@ imaging step just takes a moment again.
 ## Layout
 
 ```
-app.py                      parsing, Poisson, detection, crosstalk, HTTP   (~750 lines)
-index.html                  the entire UI, no build step, no dependencies  (~1200 lines)
-calibration.example.json    documented template for calibration.json
+app.py                      parsing, Poisson, detection, crosstalk, HTTP   (~800 lines)
+index.html                  the entire UI, no build step, no dependencies  (~1250 lines)
+calibration/                one file per exposure config; templates only in git
+  assays/                   one file per assay panel
 Run viewer.bat              Windows launcher
 data/                       plates go here; ships empty
 ```

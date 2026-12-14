@@ -175,7 +175,8 @@
   </p>
   <p class="note" id="mxweak"></p>
   <p class="note">
-    Matrices come from <code>calibration.json</code> and are not edited per plate. A matrix does
+    Matrices come from the <code>calibration</code> folder, one file per exposure config, and are
+    not edited per plate. A matrix does
     not depend on plate format &mdash; larger partitions are brighter, but a leak fraction is a
     ratio, so brightness cancels &mdash; nor on which probe carries a fluorophore, since the
     coefficient is set by the dye's emission spectrum. It <b>does</b> depend on the exposure
@@ -368,9 +369,9 @@ function renderExpo(){
     }else if(!META.has_calibration){
       cls+=" off";
       msg="<b>No calibration loaded — no crosstalk correction.</b>";
-      why="Gating, counts and drop-off all work. To correct crosstalk, put a "+
-          "calibration.json next to app.py (copy calibration.example.json) with a matrix "+
-          "for each exposure config you image at.";
+      why="Gating, counts and drop-off all work. To correct crosstalk, add one file per "+
+          "exposure config to the calibration folder beside app.py — copy "+
+          "calibration/_EXAMPLE.json and read calibration/_README.md.";
     }else{
       cls+=" warn";
       msg="<b>Exposure config not recognised — no correction applied.</b>";
@@ -378,8 +379,8 @@ function renderExpo(){
         (r.score_min!==null&&r.score_min!==undefined ? "≥ "+r.score_min : "")+
         (r.score_max!==null&&r.score_max!==undefined ? "≤ "+r.score_max : "")).join(", ");
       why="This image scores "+d.score+" on the baseline test, which matches none of the "+
-          "configs in calibration.json ("+ranges+"). Choose one by hand only if you know "+
-          "which it was: a plate corrected with the wrong matrix looks entirely plausible.";
+          "calibration presets ("+ranges+"). Choose one by hand only if you know which it "+
+          "was: a plate corrected with the wrong matrix looks entirely plausible.";
     }
   }else{
     const exp=CH.map(c=>c+" "+CFG.exposures[c]).join(" / ")+" ms";

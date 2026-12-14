@@ -1,0 +1,9 @@
+# Measured calibration stays local: crosstalk matrices and the assay panel are results,
+# not code, and are specific to one instrument and one assay.
+#
+# Only the templates and the notes are committed -- a leading underscore also tells the
+# loader "this is not a preset", so they can sit here without being loaded as one.
+*
+!.gitignore
+!_*
+!assays/

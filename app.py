@@ -20,9 +20,10 @@ thresholds and calls, and lets you gate every channel by hand. On top of that:
   * Import from the browser -- no command line needed.
 
 Exposure configs, their crosstalk matrices and the assay presets are NOT built in: they
-are read from calibration.json beside this script, because they are specific to one
-instrument and one assay. See calibration.example.json. With no calibration file the
-viewer still gates, counts and computes drop-off; it just applies no correction.
+are read from the `calibration` folder beside this script, because they are specific to
+one instrument and one assay. One .json per exposure config, assay presets under
+`calibration/assays`; see calibration/_README.md. With no calibration the viewer still
+gates, counts and computes drop-off; it just applies no correction.
 
 Usage:
     python app.py [DATA_FOLDER] [--port 8765] [--no-browser]
@@ -50,11 +51,13 @@ MAX_UPLOAD = 400 * 1024 * 1024          # one export zip is ~6-19 MB; this is sl
 # ---------------------------------------------------------------------------
 # Calibration: the exposure configs, their crosstalk matrices, and the assay presets.
 #
-# None of this is baked into the tool. It is read from calibration.json beside this
-# script, because it is specific to one instrument and one assay: measure it for yours.
-# calibration.example.json documents the format. With no calibration file the viewer
-# still runs - it gates, counts and computes drop-off - it just applies no crosstalk
-# correction and offers no assay presets.
+# None of this is baked into the tool. It is read from the `calibration` folder beside
+# this script, because it is specific to one instrument and one assay: measure it for
+# yours. One .json file per exposure config in `calibration`, assay panels in
+# `calibration/assays`, shared settings in `calibration/settings.json`; files whose names
+# start with _ or . are skipped, so _EXAMPLE.json and _README.md document the format in
+# place. With no calibration the viewer still runs - it gates, counts and computes
+# drop-off - it just applies no crosstalk correction and offers no assay presets.
 #
 # Two things worth knowing before you measure your own, both of which cost real time to
 # find out: a residual crosstalk matrix belongs to ONE exposure config and cannot be
@@ -68,69 +71,167 @@ MAX_UPLOAD = 400 * 1024 * 1024          # one export zip is ~6-19 MB; this is sl
 # plate arriving pre-labelled would be showing a guess dressed as a reading. An unnamed
 # channel reads Green/Yellow/Orange/Red/Crimson until somebody says otherwise.
 # ---------------------------------------------------------------------------
-CALIBRATION_FILE = "calibration.json"
+# Where calibration lives, all of it beside this script:
+#
+#   calibration/
+#     HA_adapted.json      one exposure config and its matrix -- the file name is the id
+#     HA_old.json          another
+#     settings.json        shared detection settings (optional)
+#     assays/
+#       HBV_5plex_PreS2.json   one assay panel: target names and nesting
+#     _README.md           how to write one       } committed to the repo;
+#     _EXAMPLE.json        a documented template  } a leading _ means "not loaded"
+#
+# One file per preset, named for the preset. Anything starting with "_" is skipped, so
+# templates and notes can sit in the folder without being mistaken for a config.
+CALIBRATION_DIR = "calibration"
+CALIBRATION_SETTINGS = "settings.json"
+ASSAY_SUBDIR = "assays"
+LEGACY_CALIBRATION_FILE = "calibration.json"   # the single-file layout this replaced
 TARGET_NAME = {}                       # no default target names; see above
 
 # Channel the detection score is measured against: score = median over the other four of
 # baseline(ch) / baseline(reference). Pick the channel your configs treat most differently
 # from the rest -- a channel deliberately held at a low exposure makes the ratios large and
-# the configs easy to tell apart. Overridable as "detect_reference" in calibration.json.
+# the configs easy to tell apart. Overridable as "detect_reference" in settings.json.
 DETECT_REFERENCE = "Y"
 
 
-def _bad(msg):
-    raise ValueError("%s in %s" % (msg, CALIBRATION_FILE))
+def _bad(where, msg):
+    raise ValueError("%s: %s" % (os.path.basename(where), msg))
 
 
-def load_calibration(path=None):
-    """Read calibration.json if it is there.
+def _check_config(c, where):
+    """Validate one exposure-config preset in place, filling in what it may omit.
 
-    Returns (exposure_configs, assay_presets, detect_reference). Validated rather than
-    trusted: a malformed matrix would silently corrupt every corrected value on every
-    plate, which is far worse than refusing to start.
+    Validated rather than trusted: a malformed matrix would silently corrupt every
+    corrected value on every plate, which is far worse than refusing to start.
     """
-    path = path or os.path.join(HERE, CALIBRATION_FILE)
-    if not os.path.exists(path):
+    cid = c.get("id") or os.path.splitext(os.path.basename(where))[0]
+    c["id"] = cid
+    K = c.get("K")
+    if (not isinstance(K, list) or len(K) != 5
+            or any(not isinstance(r, list) or len(r) != 5 for r in K)):
+        _bad(where, "needs a 5x5 K matrix")
+    for i, row in enumerate(K):
+        for j, v in enumerate(row):
+            if not isinstance(v, (int, float)) or isinstance(v, bool):
+                _bad(where, "non-numeric K[%d][%d]" % (i, j))
+        if abs(K[i][i]) > 1e-12:
+            _bad(where, "non-zero K[%d][%d]; the diagonal is not leak" % (i, i))
+    det = c.get("detect") or {}
+    lo, hi = det.get("score_min"), det.get("score_max")
+    for name, v in (("score_min", lo), ("score_max", hi)):
+        if v is not None and not isinstance(v, (int, float)):
+            _bad(where, "detect.%s must be a number or null" % name)
+    if lo is not None and hi is not None and lo > hi:
+        _bad(where, "detect.score_min (%s) is above detect.score_max (%s)" % (lo, hi))
+    c["detect"] = {"score_min": lo, "score_max": hi}
+    c.setdefault("label", cid)
+    return c
+
+
+def _json_files(folder):
+    """Preset files in a folder, sorted. A leading _ means "not a preset": that is how a
+    template or a note can live beside the real ones without being loaded as one."""
+    if not os.path.isdir(folder):
+        return []
+    return [os.path.join(folder, n) for n in sorted(os.listdir(folder))
+            if n.lower().endswith(".json")
+            and not n.startswith(("_", "."))
+            and n != CALIBRATION_SETTINGS]
+
+
+def load_calibration(folder=None):
+    """Read the calibration folder.
+
+    Returns (exposure_configs, assay_presets, detect_reference). One file per preset,
+    the file name being the preset id unless the file sets one. Falls back to the old
+    single calibration.json if the folder is absent, so an older setup still runs.
+    """
+    folder = folder or os.path.join(HERE, CALIBRATION_DIR)
+    if not os.path.isdir(folder):
+        legacy = os.path.join(HERE, LEGACY_CALIBRATION_FILE)
+        if os.path.exists(legacy):
+            return _load_legacy(legacy)
         return [], [], DETECT_REFERENCE
+
+    ref = DETECT_REFERENCE
+    spath = os.path.join(folder, CALIBRATION_SETTINGS)
+    if os.path.exists(spath):
+        with open(spath, encoding="utf-8") as f:
+            st = json.load(f)
+        chans = st.get("channels", CHANNELS)
+        if list(chans) != CHANNELS:
+            _bad(spath, "channels must be %r, got %r" % (CHANNELS, chans))
+        ref = st.get("detect_reference", ref)
+        if ref not in CHANNELS:
+            _bad(spath, "detect_reference must be one of %r, got %r" % (CHANNELS, ref))
+
+    configs, seen = [], {}
+    for path in _json_files(folder):
+        with open(path, encoding="utf-8") as f:
+            c = json.load(f)
+        if not isinstance(c, dict):
+            _bad(path, "should hold one exposure config object")
+        c = _check_config(c, path)
+        c["source"] = os.path.basename(path)
+        if c["id"] in seen:
+            _bad(path, "id %r is already used by %s" % (c["id"], seen[c["id"]]))
+        seen[c["id"]] = c["source"]
+        configs.append(c)
+
+    # Overlapping ranges would make detection depend on file order, which is not
+    # something anybody should have to reason about. Say so instead.
+    for i, a in enumerate(configs):
+        for b in configs[i + 1:]:
+            alo = a["detect"]["score_min"]
+            ahi = a["detect"]["score_max"]
+            blo = b["detect"]["score_min"]
+            bhi = b["detect"]["score_max"]
+            if (alo is None or bhi is None or alo <= bhi) and \
+               (blo is None or ahi is None or blo <= ahi):
+                _bad(a["source"], "detection range overlaps %s (%r vs %r); a plate would "
+                                  "match both and which one won would depend on the file "
+                                  "names" % (b["source"], a["detect"], b["detect"]))
+
+    presets = []
+    for path in _json_files(os.path.join(folder, ASSAY_SUBDIR)):
+        with open(path, encoding="utf-8") as f:
+            pr = json.load(f)
+        if not isinstance(pr, dict):
+            _bad(path, "should hold one assay preset object")
+        pr.setdefault("name", os.path.splitext(os.path.basename(path))[0])
+        pr.setdefault("targets", {})
+        pr.setdefault("roles", {})
+        pr["source"] = os.path.join(ASSAY_SUBDIR, os.path.basename(path))
+        presets.append(pr)
+
+    return configs, presets, ref
+
+
+def _load_legacy(path):
+    """The previous single-file calibration.json: everything in one document."""
     with open(path, encoding="utf-8") as f:
         cal = json.load(f)
-
     chans = cal.get("channels", CHANNELS)
     if list(chans) != CHANNELS:
-        _bad("channels must be %r, got %r" % (CHANNELS, chans))
-
+        _bad(path, "channels must be %r, got %r" % (CHANNELS, chans))
     ref = cal.get("detect_reference", DETECT_REFERENCE)
     if ref not in CHANNELS:
-        _bad("detect_reference must be one of %r, got %r" % (CHANNELS, ref))
-
-    configs = cal.get("exposure_configs") or []
-    seen = set()
-    for c in configs:
-        cid = c.get("id")
-        if not cid:
-            _bad("an exposure config has no id")
-        if cid in seen:
-            _bad("two exposure configs share the id %r" % cid)
-        seen.add(cid)
-        K = c.get("K")
-        if (not isinstance(K, list) or len(K) != 5
-                or any(not isinstance(r, list) or len(r) != 5 for r in K)):
-            _bad("config %r needs a 5x5 K matrix" % cid)
-        for i, row in enumerate(K):
-            for j, v in enumerate(row):
-                if not isinstance(v, (int, float)):
-                    _bad("config %r has a non-numeric K[%d][%d]" % (cid, i, j))
-            if abs(K[i][i]) > 1e-12:
-                _bad("config %r has a non-zero K[%d][%d]; the diagonal is not leak" % (cid, i, i))
-        c.setdefault("label", cid)
-        c.setdefault("detect", {})
-
+        _bad(path, "detect_reference must be one of %r, got %r" % (CHANNELS, ref))
+    configs = []
+    for c in (cal.get("exposure_configs") or []):
+        if not c.get("id"):
+            _bad(path, "an exposure config has no id")
+        configs.append(_check_config(c, path))
     presets = cal.get("assay_presets") or []
     for pr in presets:
         pr.setdefault("name", "unnamed preset")
         pr.setdefault("targets", {})
         pr.setdefault("roles", {})
     return configs, presets, ref
+
 
 
 EXPOSURE_CONFIGS, ASSAY_PRESETS = [], []
@@ -348,7 +449,7 @@ def detect_config(data):
     baseline(ch) / baseline(reference) over the non-reference channels. Being a ratio it
     does not care about plate format or partition volume, so one set of cuts covers both.
 
-    Each exposure config in calibration.json gives the score range it occupies, as
+    Each exposure config gives the score range it occupies, as
     `detect: {score_min, score_max}` (either may be null for open-ended). A score in no
     config's range comes back as None and nothing is corrected -- which is the point. A
     plate corrected with the wrong matrix looks entirely plausible, so guessing is worse
@@ -385,7 +486,7 @@ def fit_matrix(data, min_neg=500, min_pos=50, min_rise=4.0):
     """Estimate a residual crosstalk matrix K[target][source] from the data.
 
     A starting point for characterising a NEW exposure config, not something to run per
-    plate: put the result in calibration.json once and leave it.
+    plate: put the result in the calibration folder once and leave it.
 
     Two traps, both of which cost real time to discover. First, this needs partitions
     positive for exactly one channel, so it returns nonsense wherever targets co-occur by
@@ -480,7 +581,7 @@ class App:
             "targets": TARGET_NAME,
             "presets": ASSAY_PRESETS,
             "has_calibration": bool(EXPOSURE_CONFIGS),
-            "calibration_file": os.path.join(HERE, CALIBRATION_FILE),
+            "calibration_dir": os.path.join(HERE, CALIBRATION_DIR),
             "import_dir": self.import_dir,
             "layout_dir": self.layout_dir,
             "configs": [{k: v for k, v in c.items()} for c in EXPOSURE_CONFIGS],
@@ -715,19 +816,31 @@ def main():
     try:
         set_calibration(*load_calibration())
     except Exception as exc:  # noqa: BLE001
-        print("Could not read %s:\n  %s" % (CALIBRATION_FILE, exc))
+        print("Could not read the %s folder:\n  %s" % (CALIBRATION_DIR, exc))
         print("\nFix it or move it aside. Refusing to start rather than run uncorrected")
         print("while looking as though it were corrected.")
         return 2
     if EXPOSURE_CONFIGS:
-        print("Calibration: %d exposure config%s (%s), %d assay preset%s"
-              % (len(EXPOSURE_CONFIGS), "" if len(EXPOSURE_CONFIGS) == 1 else "s",
-                 ", ".join(c["id"] for c in EXPOSURE_CONFIGS),
-                 len(ASSAY_PRESETS), "" if len(ASSAY_PRESETS) == 1 else "s"))
+        print("Calibration from %s%s:" % (CALIBRATION_DIR, os.sep))
+        for c in EXPOSURE_CONFIGS:
+            det = c["detect"]
+            lo, hi = det.get("score_min"), det.get("score_max")
+            if lo is not None and hi is not None:
+                rng = "score %s to %s" % (lo, hi)
+            elif lo is not None:
+                rng = "score >= %s" % lo
+            elif hi is not None:
+                rng = "score <= %s" % hi
+            else:
+                rng = "never auto-detected"
+            print("  %-28s %-24s %s" % (c.get("source", c["id"]), c["id"], rng))
+        for p in ASSAY_PRESETS:
+            print("  %-28s %s" % (p.get("source", ASSAY_SUBDIR), p["name"]))
     else:
-        print("No %s -- running without crosstalk correction." % CALIBRATION_FILE)
-        print("Copy calibration.example.json to %s and fill it in to enable it."
-              % CALIBRATION_FILE)
+        print("No calibration presets in %s%s -- running without crosstalk correction."
+              % (CALIBRATION_DIR, os.sep))
+        print("Copy %s to a new file there and fill it in to enable it."
+              % os.path.join(CALIBRATION_DIR, "_EXAMPLE.json"))
 
     app = App(folder)
     print("Data folder: %s" % folder)

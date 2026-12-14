@@ -1,0 +1,39 @@
+{
+ "_comment": [
+  "TEMPLATE for one exposure config and the residual crosstalk matrix measured for it.",
+  "Copy to <a name of your choosing>.json in this folder and fill it in. Files starting",
+  "with _ are not loaded, which is why this one sits here harmlessly.",
+  "",
+  "See _README.md in this folder for what a matrix is, how to measure one, and how the",
+  "detection ranges work. Every field below except K is optional."
+ ],
+
+ "_id": "Defaults to the file name, which is usually what you want. Set it only to keep an id stable while renaming the file -- plate layouts store this id when somebody pins a config by hand, so changing it orphans those pins.",
+ "id": null,
+
+ "label": "What to call this in the UI banner, e.g. 'Long exposures'",
+ "exposures": {"G": 3000, "Y": 300, "O": 1000, "R": 1700, "C": 1900},
+ "gains": {"G": 6, "Y": 4, "O": 3, "R": 3, "C": 4},
+ "fitted_on": "which plate and when, so the numbers have provenance",
+ "also_known_as": "what this config is called in your exports, e.g. 'img1 on plate X'",
+
+ "_detect": "Score range this config occupies. Either bound may be null for open-ended. Ranges must not overlap between configs -- the loader refuses to start if they do, because a plate would match both. Set both to null to exclude it from auto-detection, leaving it hand-pick only.",
+ "detect": {"score_min": 3.2, "score_max": null},
+
+ "_K": "K[target][source], both in channel order G Y O R C. The fraction of a source channel's rise above baseline that still shows up in the target, AFTER the Software Suite's own compensation. Negative is normal and means the Suite over-subtracted. The diagonal must be zero.",
+ "K": [
+  [0.0, 0.0, 0.0, 0.0, 0.0],
+  [0.0, 0.0, 0.0, 0.0, 0.0],
+  [0.0, 0.0, 0.0, 0.0, 0.0],
+  [0.0, 0.0, 0.0, 0.0, 0.0],
+  [0.0, 0.0, 0.0, 0.0, 0.0]
+ ],
+
+ "_ref_gates": "Optional, informational only: gates somebody found useful at these exposures. A hint, nothing more -- gates do not transfer between plate formats or between two probes on one dye.",
+ "ref_gates": {},
+ "ref_gates_from": "",
+
+ "_weak_sources": "Optional: source channels whose column rests on thin evidence. Listed here they are shaded in the matrix view with the note below, so nobody trusts them more than they deserve. Use channel letters, e.g. [\"O\", \"C\"].",
+ "weak_sources": [],
+ "weak_note": ""
+}

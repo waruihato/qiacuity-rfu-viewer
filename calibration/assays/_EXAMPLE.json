@@ -1,0 +1,44 @@
+{
+ "_comment": [
+  "TEMPLATE for one assay panel. Copy to <panel name>.json in this folder and fill it in.",
+  "Files starting with _ are not loaded.",
+  "",
+  "A panel is offered in the Reaction mixes dialog and applied only when somebody clicks",
+  "Apply. It is never applied on its own: the exports name no targets at all, so a plate",
+  "that arrived pre-labelled would be showing a guess dressed as a reading.",
+  "",
+  "A panel carries the target names AND the nesting, because the nesting is part of",
+  "knowing the assay -- and it is the part that changes the numbers. The chain decides",
+  "which target masks which, which sets the occupancy correction in the drop-off table."
+ ],
+
+ "name": "What to call this panel in the dialog",
+ "note": "Which plates it applies to, or anything else worth saying when picking it",
+
+ "_targets": "What each channel is measuring, in this panel.",
+ "targets": {
+  "G": "target A",
+  "Y": "housekeeper",
+  "O": "target B",
+  "R": "target C",
+  "C": "target D"
+ },
+
+ "_roles": [
+  "role is one of:",
+  "  nested  - part of the drop-off chain",
+  "  hk      - the housekeeper, measured but excluded from the chain (at most one)",
+  "  ignore  - left out entirely",
+  "",
+  "rank orders the nested ones 5' -> 3': 1 = the target carried by the fewest",
+  "transcripts, the last = the one carried by all of them. Ignored for hk and ignore.",
+  "Fewer than two nested targets means drop-off has nothing to compute and will say so."
+ ],
+ "roles": {
+  "G": {"role": "nested", "rank": 3},
+  "Y": {"role": "hk", "rank": 0},
+  "O": {"role": "nested", "rank": 1},
+  "R": {"role": "ignore", "rank": 0},
+  "C": {"role": "nested", "rank": 2}
+ }
+}
