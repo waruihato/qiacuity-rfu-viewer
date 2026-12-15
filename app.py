@@ -32,7 +32,7 @@ Plates live in the `data` folder beside this script, and that is where Import pu
 It starts empty; the build carries no data of its own. Pass DATA_FOLDER to read some other
 folder instead. Everything is served from localhost; nothing leaves the machine.
 """
-import argparse, io, json, os, re, struct, sys, threading, time, webbrowser, zipfile
+import argparse, hashlib, io, json, os, re, struct, sys, threading, time, webbrowser, zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlparse, parse_qs
 
@@ -356,6 +356,28 @@ def _two_means(x, iters=40):
     return float(lo), float(hi)
 
 
+def _cache_name(image_id, sig, cache_dir):
+    """A cache file name that fits in a Windows path.
+
+    The signature is five channel filenames with sizes and mtimes, which runs to
+    something like 900 characters. Spelling it out and truncating cost a real user a
+    crash: their plate name was long and they had unzipped the tool into
+    Downloads\\<folder> (1)\\<folder>, so cache_dir alone was 101 characters, and
+    101 + 180 + 4 came to 285. Windows caps a path at 260 unless LongPathsEnabled is
+    set in the registry, which it is NOT by default, and an over-long path fails as
+    FileNotFoundError -- it reads as a missing file, not as a path that is too long.
+
+    So the signature is hashed, and the readable prefix is trimmed to whatever room is
+    left under a 240-character budget. In a deep enough folder the prefix disappears
+    entirely and the name is just the hash; the cache still works, it is only harder
+    to read by eye.
+    """
+    digest = hashlib.sha1("|".join(sig).encode("utf-8")).hexdigest()[:16]
+    room = 240 - len(os.path.abspath(cache_dir)) - 1 - len(digest) - 1 - len(".npz")
+    stem = re.sub(r"[^A-Za-z0-9]+", "_", image_id)[:max(0, min(72, room))].strip("_")
+    return (stem + "_" + digest if stem else digest) + ".npz"
+
+
 def build(entry, cache_dir):
     """Parse one imaging step into arrays; cache the result."""
     os.makedirs(cache_dir, exist_ok=True)
@@ -364,9 +386,8 @@ def build(entry, cache_dir):
         kind, path, member = entry["sources"][ch]
         st = os.stat(path)
         sig.append("%s|%s|%d|%d" % (ch, member or os.path.basename(path), st.st_size, int(st.st_mtime)))
-    sig.append("v2")   # bump when the parse changes, so old caches are not reused
-    key = re.sub(r"[^A-Za-z0-9]+", "_", entry["id"] + "|" + "|".join(sig))[:180]
-    cache = os.path.join(cache_dir, key + ".npz")
+    sig.append("v3")   # bump when the parse changes, so old caches are not reused
+    cache = os.path.join(cache_dir, _cache_name(entry["id"], sig, cache_dir))
     if os.path.exists(cache):
         z = np.load(cache, allow_pickle=True)
         return {k: z[k] for k in z.files}
