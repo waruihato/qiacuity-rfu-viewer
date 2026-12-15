@@ -1,6 +1,6 @@
-# Measured calibration for one instrument and assay: crosstalk matrices and the target
-# panel. Results, not code, and not necessarily ours to publish. The committed
-# calibration.example.json documents the format.
+# The calibration folder IS committed -- see calibration/.gitignore for what, and
+# README.md for why a shipped matrix is a starting point and not an answer. This is the
+# legacy single-file layout, still read if the folder is absent, and still local.
 calibration.json
 
 # Parsed-export cache. Pure speed-up, regenerated on demand, tens of MB.

@@ -1,9 +1,13 @@
-# Measured calibration stays local: crosstalk matrices and the assay panel are results,
-# not code, and are specific to one instrument and one assay.
+# The measured calibration IS committed: the two exposure configs here and the assay
+# panels in assays/ are the whole point of handing the tool to someone else, and the
+# plate codes they were fitted on have been taken out of them.
 #
-# Only the templates and the notes are committed -- a leading underscore also tells the
-# loader "this is not a preset", so they can sit here without being loaded as one.
+# Anything else measured locally stays local -- a config for another instrument belongs
+# to whoever measured it. Add it to this file to share it.
 *
 !.gitignore
 !_*
+!HA_adapted.json
+!HA_old.json
+!settings.json
 !assays/

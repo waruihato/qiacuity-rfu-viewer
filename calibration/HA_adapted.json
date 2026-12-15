@@ -1,0 +1,82 @@
+{
+ "_comment": "One exposure config and the residual crosstalk matrix measured for it. The id defaults to this file's name; see _README.md. MEASURED ON ONE INSTRUMENT: a worked example, not your calibration. Replace it or delete it rather than trusting it on another machine.",
+ "id": "HA_adapted",
+ "label": "HA adapted exposures",
+ "exposures": {
+  "G": 3000,
+  "Y": 300,
+  "O": 1000,
+  "R": 1700,
+  "C": 1900
+ },
+ "gains": {
+  "G": 6,
+  "Y": 4,
+  "O": 3,
+  "R": 3,
+  "C": 4
+ },
+ "fitted_on": "8.5K plate, 24 wells, 2026-12-10",
+ "also_known_as": "the longer-exposure imaging step",
+ "detect": {
+  "score_min": 3.2,
+  "score_max": null
+ },
+ "K": [
+  [
+   0.0,
+   1.067268,
+   0.012226,
+   0.003965,
+   0.101985
+  ],
+  [
+   -0.032935,
+   0.0,
+   -0.01915,
+   0.013993,
+   0.036982
+  ],
+  [
+   0.031731,
+   -0.05712,
+   0.0,
+   -0.232697,
+   -0.032472
+  ],
+  [
+   -0.002518,
+   0.01546,
+   0.166454,
+   0.0,
+   0.103853
+  ],
+  [
+   0.000791,
+   -0.004633,
+   -0.038728,
+   0.029134,
+   0.0
+  ]
+ ],
+ "ref_gates": {
+  "G": 89.1,
+  "Y": 22.5,
+  "O": 85.1,
+  "R": 51.1,
+  "C": 76.9
+ },
+ "ref_gates_from": "8.5K plate, PreS2 mix",
+ "weak_sources": [
+  "O",
+  "C"
+ ],
+ "weak_note": "Orange as a source rests on one well. Within it only R←O is solidly determined. Crimson as a source rests on four wells with a wide spread.",
+ "ref_baseline": {
+  "G": 47.1,
+  "Y": 7.3,
+  "O": 61.0,
+  "R": 36.1,
+  "C": 64.9
+ }
+}

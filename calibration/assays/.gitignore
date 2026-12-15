@@ -1,3 +1,7 @@
+# The two HBV panels are committed; see ../.gitignore. A panel you add stays local
+# until you name it here.
 *
 !.gitignore
 !_*
+!HBV_5plex_PreS2.json
+!HBV_5plex_ZeoR.json

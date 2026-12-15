@@ -1,0 +1,11 @@
+{
+ "_comment": "Shared detection settings. Not an exposure config.",
+ "channels": [
+  "G",
+  "Y",
+  "O",
+  "R",
+  "C"
+ ],
+ "detect_reference": "Y"
+}

@@ -1212,7 +1212,11 @@ function renderMixes(){
         o.value=pi; o.textContent=p.name; o.title=p.note||""; ps.appendChild(o); });
       const go=document.createElement("button"); go.className="sm"; go.textContent="Apply";
       go.disabled=true;
-      ps.onchange=()=>{ go.disabled = ps.value===""; };
+      const pnote=document.createElement("div");
+      pnote.className="note warn"; pnote.style.margin="4px 0 0"; pnote.hidden=true;
+      ps.onchange=()=>{ go.disabled = ps.value==="";
+        const p=presets[+ps.value];
+        pnote.textContent=(p&&p.note)||""; pnote.hidden=!pnote.textContent; };
       go.onclick=()=>{
         const p=presets[+ps.value]; if(!p) return;
         m.targets=Object.assign(defaultTargets(), p.targets||{});
@@ -1224,6 +1228,7 @@ function renderMixes(){
       hint.style.marginLeft="8px";
       hint.textContent="sets the names and the nesting — check both against the mix sheet";
       pr.appendChild(hint);
+      pr.appendChild(pnote);
       row.appendChild(pr);
     }
 

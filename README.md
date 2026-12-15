@@ -77,7 +77,16 @@ calibration/
 ```
 
 **One file per exposure config**, and the filename is the preset name — `HA_adapted.json` loads as
-`HA_adapted`. Add a config by dropping a file in; nothing else needs editing. Files whose names
+`HA_adapted`. Add a config by dropping a file in; nothing else needs editing.
+
+> **The two configs and two panels that ship here were measured on one instrument running one
+> assay. Treat them as worked examples, not as your calibration.** A matrix measured elsewhere
+> will still be *applied* to your plates if their baselines happen to land in its detection range,
+> and a plate corrected with the wrong matrix looks entirely plausible — the clusters tighten, the
+> numbers move, nothing complains. Either measure your own and replace them, or delete them and
+> run uncorrected, which the tool does cleanly and says so in the banner. The same goes for the
+> assay panels: the exports name no targets, so those maps were worked out from data rather than
+> read off a file, and they are offered on a click, never applied on their own. Files whose names
 start with `_` or `.` are skipped, so [`_EXAMPLE.json`](calibration/_EXAMPLE.json),
 [`assays/_EXAMPLE.json`](calibration/assays/_EXAMPLE.json) and
 [`_README.md`](calibration/_README.md) document the format in place, next to the thing they
@@ -197,7 +206,7 @@ partitions break down and what each cause looks like.
 |---|---|---|
 | plates | `data/` | no |
 | mixes, target names, nesting, gates | `data/.qv_layouts/<plate>.json` | no |
-| calibration | `calibration/*.json`, `calibration/assays/*.json` | no (templates only) |
+| calibration | `calibration/*.json`, `calibration/assays/*.json` | yes |
 | parsed-export cache | `.cache/` | no |
 
 Layouts are plain JSON next to the data on purpose: gates are the expensive thing about a plate,

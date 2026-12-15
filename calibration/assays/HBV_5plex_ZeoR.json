@@ -1,0 +1,33 @@
+{
+ "name": "HBV 5-plex, ZeoR on Crimson",
+ "note": "ZeoR replaces the S ORF, so it sits where PreS2 does. CHECK the channel assignment against your own mix sheet before applying. The exports name no targets, so this map was worked out from the data rather than read off a file, and only Red was independently corroborated. A wrong nesting chain changes the drop-off numbers without complaining.",
+ "targets": {
+  "G": "HBx short",
+  "Y": "TBP",
+  "O": "PreC/C",
+  "R": "HBx long",
+  "C": "ZeoR"
+ },
+ "roles": {
+  "G": {
+   "role": "nested",
+   "rank": 3
+  },
+  "Y": {
+   "role": "hk",
+   "rank": 0
+  },
+  "O": {
+   "role": "nested",
+   "rank": 1
+  },
+  "R": {
+   "role": "ignore",
+   "rank": 0
+  },
+  "C": {
+   "role": "nested",
+   "rank": 2
+  }
+ }
+}
