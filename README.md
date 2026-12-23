@@ -150,6 +150,20 @@ A plate can hold several mixes, each with its **own target names, nesting order 
 **Reaction mixes…**, name them, and click wells in the plate map to assign them — row and column
 headers assign a whole row or column at once.
 
+Or set them all from a file: **Plate layout… → Choose layout file…** takes a `.csv` with one line
+per well.
+
+| heading | |
+|---|---|
+| `Row` | row letter |
+| `Column` | column number |
+| `Sample` | optional; blank keeps the current name |
+| `Reaction mix` | optional; blank leaves the well in the mix it is in |
+
+**Export example layout** in the same dialog writes one with the open plate's own wells already in
+it. A mix name already on the plate is reused with its targets and nesting; a new name makes a new,
+unnamed mix. If any line is wrong, nothing is applied and the lines are listed.
+
 The reason this exists: a fluorophore can carry a different probe in different wells of one plate.
 The crosstalk matrix is shared, since that depends only on the dye, but the two probes can differ
 in brightness and background by enough that a single gate across both is wrong.
@@ -179,6 +193,23 @@ Panels you use repeatedly go in `calibration/assays/` — one file per panel, th
 name — and apply in one click, names and nesting together, from **Reaction mixes… → Start from a
 known panel**.
 
+## Overview and export
+
+The tool opens on **Overview**: every well against every channel, with concentration, 95%
+confidence interval and negative partitions. A well with fewer than 100 negatives in a channel is
+flagged and its concentration reads **too high**, here and on the channel tab; change the number on
+the page and it is saved with the plate. Channels nobody has gated
+yet are listed too, since an automatic gate finds positives even in an empty well.
+
+**Export all channels**, available from every tab, writes one `.csv` line per well and channel:
+concentration and interval, total / valid / positive / negative partitions, copies per partition,
+cycled and partition volume, gate, mean RFU of each cluster, crosstalk correction used, and flag.
+
+The interval is a Wilson score interval on the positive fraction, converted through the Poisson
+formula. It covers counting error only. Wells under the
+negatives threshold, and any with no negatives at all, are written as `too_high` with `N/A` for the
+interval. Their partition counts are still given.
+
 ## Drop-off
 
 For a nested panel — where every molecule carrying one target also carries the next — the viewer
@@ -200,12 +231,16 @@ from nested molecules at all; above a few percent, the chain or a gate is wrong 
 row can be trusted. Pick any well to see the full pattern breakdown, including how the inconsistent
 partitions break down and what each cause looks like.
 
+The negatives threshold from Overview applies here too. A class reads **too high** when its own
+target, or the one nested inside it, is under the threshold; classes that depend on neither keep
+their numbers.
+
 ## Where things are kept
 
 | what | where | committed? |
 |---|---|---|
 | plates | `data/` | no |
-| mixes, target names, nesting, gates | `data/.qv_layouts/<plate>.json` | no |
+| mixes, target names, nesting, gates, imported sample names | `data/.qv_layouts/<plate>.json` | no |
 | calibration | `calibration/*.json`, `calibration/assays/*.json` | yes |
 | parsed-export cache | `.cache/` | no |
 

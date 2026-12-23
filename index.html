@@ -91,6 +91,9 @@
   table.grid tr.alt td{background:#fafbfc}
   table.grid td.neg{color:var(--bad)}
   table.grid td.derived{background:#f2f7fd}
+  table.grid tr td.few{background:#fdecea;color:var(--bad)}
+  table.grid td.first,table.grid th.first{border-left:2px solid #b9c2cc}
+  table.grid td .ci{color:var(--muted);font-size:11px}
   .note{color:var(--muted);font-size:12px;margin:6px 0 0}
   .note.warn{color:var(--warn)}
   .status{color:var(--muted);padding:40px 16px}
@@ -132,6 +135,7 @@
     <div class="tabs imgs" id="imgtabs"></div>
     <div class="spacer"></div>
     <button id="mixopen">Reaction mixes&hellip;</button>
+    <button id="layopen">Plate layout&hellip;</button>
     <button id="impopen">Import plate&hellip;</button>
   </div>
   <div class="row1">
@@ -154,7 +158,8 @@
         <button data-mode="one" title="Hovering moves the gate on that well only">One well</button>
       </div>
     </div>
-    <div class="ctrl"><button id="copy">Copy results</button></div>
+    <div class="ctrl"><button id="copy">Copy results</button>
+      <button id="export" title="One line per well and channel, all five channels, as a .csv">Export all channels</button></div>
     <div class="ctrl"><span class="note" id="saved"></span></div>
   </div>
   <div class="gates sc" id="gates"></div>
@@ -208,6 +213,34 @@
   </div>
 </dialog>
 
+<dialog id="laydlg">
+  <h3 style="margin:0 0 4px">Import a plate layout</h3>
+  <p class="note">
+    A <code>.csv</code> with one line per well, for the plate that is open now:
+  </p>
+  <table class="grid">
+    <tr><th class="lab">Column heading</th><th class="lab">What goes in it</th></tr>
+    <tr><td class="lab"><b>Row</b></td><td class="lab">the well's row letter, e.g. A</td></tr>
+    <tr><td class="lab"><b>Column</b></td><td class="lab">the well's column number, e.g. 1</td></tr>
+    <tr><td class="lab"><b>Sample</b> (optional)</td>
+        <td class="lab">name to show for the well; blank keeps the current name</td></tr>
+    <tr><td class="lab"><b>Reaction mix</b> (optional)</td>
+        <td class="lab">name of the well's mix; blank leaves the well in the mix it is in</td></tr>
+  </table>
+  <p class="note">
+    A mix name already on this plate is reused, with its target names and nesting. A new name makes
+    a new mix, with its targets unnamed until you set them. Wells you leave out are not changed.
+  </p>
+  <div class="note">
+    <button class="primary" id="laypick">Choose layout file&hellip;</button>
+    <button id="layexample">Export example layout</button>
+    <button id="layundo" hidden>Undo this import</button>
+    <input type="file" id="layfile" accept=".csv,.tsv,.txt" style="display:none">
+    <button id="layclose" style="float:right">Done</button>
+  </div>
+  <p class="note" id="laystatus"></p>
+</dialog>
+
 <dialog id="impdlg">
   <h3 style="margin:0 0 4px">Import a plate</h3>
   <p class="note">
@@ -231,7 +264,7 @@ const CH = ["G","Y","O","R","C"];
 const PER_ROW = 16, H = 250;
 const MIX_COLOURS = ["#2f6fb5","#c2185b","#00796b","#e8761b","#5e35b1","#558b2f","#0277bd","#8d6e63"];
 let META=null, DATA=null, LAYOUT=null, CFG=null, MIXOF=null;
-let state={plate:null, image:null, ch:"R", view:"scatter", ymax:220,
+let state={plate:null, image:null, ch:"R", view:"overview", ymax:220,
            mode:"mix", thrW:null, hot:-1, preview:null, patWell:null, curMix:0,
            crosscheck:(()=>{try{return !!localStorage.getItem("qv_crosscheck");}catch{return false;}})()};
 let VALS=null, CELLS=[];
@@ -483,6 +516,11 @@ function buildImgTabs(){
 }
 function buildTabs(){
   const t=document.getElementById("tabs"); t.innerHTML="";
+  const ov=document.createElement("button");
+  ov.textContent="Overview"; ov.dataset.view="overview";
+  ov.onclick=()=>{ state.view="overview"; history.replaceState(null,"","#"); renderView(); };
+  t.appendChild(ov);
+  const sep0=document.createElement("div"); sep0.className="sepr"; t.appendChild(sep0);
   CH.forEach(c=>{
     const b=document.createElement("button");
     b.textContent = tabLabel(c); b.title = tabTitle(c);
@@ -495,6 +533,12 @@ function buildTabs(){
   d.textContent="Drop-off"; d.dataset.view="dropoff";
   d.onclick=()=>{ state.view="dropoff"; location.hash="dropoff"; renderView(); };
   t.appendChild(d);
+  markTabs();
+}
+function markTabs(){
+  document.querySelectorAll("#tabs button").forEach(b=>b.setAttribute("aria-pressed",
+    b.dataset.view ? state.view===b.dataset.view
+                   : state.view==="scatter" && b.dataset.ch===state.ch));
 }
 async function loadImage(id){
   if(!id) return;
@@ -509,6 +553,8 @@ async function loadImage(id){
     'then it is cached.</div>';
   const buf = await (await fetch("/api/data/"+encodeURIComponent(id))).arrayBuffer();
   DATA = unpack(buf);
+  DATA.exportSamples = DATA.samples;
+  applySampleNames();
   ensureMixes();
   CFG = resolveCfg();
   buildTabs();
@@ -626,20 +672,16 @@ function wellStats(w){
   return {n,pos,pct:100*p,cp,thr};
 }
 function renderView(){
-  document.querySelectorAll("#tabs button[data-ch]").forEach(b=>
-    b.setAttribute("aria-pressed", state.view==="scatter" && b.dataset.ch===state.ch));
-  const dt=document.querySelector('#tabs button[data-view="dropoff"]');
-  if(dt) dt.setAttribute("aria-pressed", state.view==="dropoff");
+  markTabs();
   document.querySelectorAll(".sc").forEach(el=>
     el.style.display = state.view==="scatter" ? "" : "none");
-  if(state.view==="dropoff") renderDropoff(); else afterChannel();
+  if(state.view==="dropoff") renderDropoff();
+  else if(state.view==="overview") renderOverview();
+  else afterChannel();
 }
 function afterChannel(){
   state.view="scatter";
-  document.querySelectorAll("#tabs button[data-ch]").forEach(b=>
-    b.setAttribute("aria-pressed", b.dataset.ch===state.ch));
-  const dt=document.querySelector('#tabs button[data-view="dropoff"]');
-  if(dt) dt.setAttribute("aria-pressed", false);
+  markTabs();
   document.querySelectorAll(".sc").forEach(el=>el.style.display="");
   const ci=CH.indexOf(state.ch);
   document.getElementById("title").innerHTML =
@@ -812,7 +854,7 @@ function paint(c){
   }
   const st=wellStats(c.w);
   c.foot.innerHTML='<b>'+st.pct.toFixed(1)+'%</b> ('+st.pos.toLocaleString()+')<br>'+
-     (isFinite(st.cp)?Math.round(st.cp).toLocaleString():"—")+' cp/µL'+
+     (tooHigh(st.n,st.n-st.pos)?"too high":Math.round(st.cp).toLocaleString()+' cp/µL')+
      '<br><span class="thr">gate '+st.thr.toFixed(1)+'</span>';
 }
 function repaintAll(){ CELLS.forEach(paint); }
@@ -863,6 +905,149 @@ function animateTo(target, wells){
   })(t0);
 }
 
+/* ================= overview, and the all-channel export =================
+   Both are drawn from allResults(), so the page and the file cannot disagree. */
+const MIN_NEG_DEFAULT = 100;
+function minNeg(){
+  const v=LAYOUT.min_negative;
+  return Number.isFinite(v) && v>=0 ? v : MIN_NEG_DEFAULT;
+}
+/** too few negatives to read a concentration from: under the plate's own threshold, and
+    always when there are none, since the formula has no answer then */
+function tooHigh(n,neg){ return n>0 && (neg===0 || neg<minNeg()); }
+/** 95% interval on a positive fraction (Wilson score). Unlike the usual +/-1.96 SE it still
+    gives a sensible range when there are no positives, or no negatives, in the well. */
+function wilson(pos,n){
+  const z=1.959964, p=pos/n, d=1+z*z/n;
+  const mid=(p+z*z/(2*n))/d, half=z*Math.sqrt(p*(1-p)/n+z*z/(4*n*n))/d;
+  return [pos===0?0:Math.max(0,mid-half), pos===n?1:Math.min(1,mid+half)];
+}
+/** every well in every channel, in plate order */
+function allResults(){
+  const per=CH.map((c,ci)=>gatesFor(ci)), out=[];
+  for(let w=0;w<DATA.wells.length;w++){
+    const s=DATA.starts[w], e=DATA.ends[w], mi=MIXOF[w];
+    const vpart=DATA.cycled[w]/DATA.npart[w];           // µL; cycled volume covers all partitions
+    CH.forEach((c,ci)=>{
+      const vals=per[ci].vals, gate=per[ci].thrW[w], n=s<0?0:e-s;
+      let pos=0, sumP=0, sumN=0;
+      for(let i=s;n && i<e;i++){ if(vals[i]>gate){ pos++; sumP+=vals[i]; } else sumN+=vals[i]; }
+      const neg=n-pos, lam=f=>f>=1?Infinity:(f<=0?0:-Math.log(1-f));
+      const ci95=n?wilson(pos,n):[NaN,NaN], L=n?lam(pos/n):NaN;
+      out.push({w, c, ci, mi, n, pos, neg, gate, total:DATA.npart[w], cycled:DATA.cycled[w],
+        pct:n?100*pos/n:NaN, lam:L, cp:L/vpart,
+        lo:n?lam(ci95[0])/vpart:NaN, hi:n?lam(ci95[1])/vpart:NaN,
+        meanPos:pos?sumP/pos:NaN, meanNeg:neg?sumN/neg:NaN, vpart,
+        saved:!!LAYOUT.gates[gateKey(c)], base:DATA.baseline[w][ci],
+        high: tooHigh(n,neg),
+        flag: !n ? "no valid partitions" : neg===0 ? "no negatives"
+              : tooHigh(n,neg) ? "few negatives" : ""});
+    });
+  }
+  return out;
+}
+function resultTable(){
+  const im=META.images.find(i=>i.id===state.image)||{};
+  const f=(v,d)=>Number.isFinite(v)?v.toFixed(d):"";
+  const head=["Plate","Imaging step","Well","Sample","Reaction mix","Channel","Target",
+    "Concentration (cp/µL)","95% CI low (cp/µL)","95% CI high (cp/µL)",
+    "Total partitions","Valid partitions","Positive partitions","Negative partitions",
+    "Positive (%)","Copies per partition","Cycled volume (µL)","Partition volume (nL)",
+    "Gate (RFU)","Gate source","Mean RFU positive","Mean RFU negative",
+    "Crosstalk correction","Flag"];
+  return [head].concat(allResults().map(r=>[
+    state.plate, "img"+im.img, DATA.wells[r.w], DATA.samples[r.w],
+    r.mi<0?"":LAYOUT.mixes[r.mi].name, META.labels[r.c],
+    // an unnamed target falls back to the channel name; leave it blank rather than repeat that
+    r.mi<0||tnameIn(r.mi,r.c)===META.labels[r.c]?"":tnameIn(r.mi,r.c),
+    r.high?"too_high":f(r.cp,3), r.high?"N/A":f(r.lo,3), r.high?"N/A":f(r.hi,3), r.total, r.n, r.pos, r.neg,
+    f(r.pct,3), r.high?"too_high":f(r.lam,5), f(r.cycled,3), f(1000*r.vpart,4), f(r.gate,2),
+    r.saved?"saved":"automatic", f(r.meanPos,2), f(r.meanNeg,2), CFG?CFG.id:"none", r.flag]));
+}
+function csvCell(v){
+  v=String(v===undefined||v===null?"":v);
+  return /[",;\t\r\n]/.test(v) ? '"'+v.replace(/"/g,'""')+'"' : v;
+}
+function saveCsv(name, text){
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([text],{type:"text/csv"}));
+  a.download=name; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+function exportAll(){
+  const im=META.images.find(i=>i.id===state.image)||{};
+  saveCsv((state.plate+"_img"+im.img+"_all_channels").replace(/[^\w.-]+/g,"_")+".csv",
+    "\uFEFF"+resultTable().map(r=>r.map(csvCell).join(",")).join("\r\n")+"\r\n");
+}
+function renderOverview(){
+  const res=allResults(), nc=CH.length, main=document.getElementById("main");
+  document.getElementById("title").innerHTML='Overview <span class="count">('+
+    DATA.wells.length+" wells · "+DATA.n_valid.toLocaleString()+" of "+
+    DATA.n_total.toLocaleString()+" partitions valid"+blankNote()+")</span>";
+  document.getElementById("chan").textContent="Concentration in cp/µL with its 95% confidence "+
+    "interval, and the number of negative partitions behind it.";
+  main.innerHTML="";
+
+  const auto=CH.filter(c=>!LAYOUT.gates[gateKey(c)]);
+  if(auto.length){
+    const a=document.createElement("div"); a.className="note warn";
+    a.textContent="Still on automatic gates: "+auto.map(c=>META.labels[c]).join(", ")+
+      ". An automatic gate always finds two groups, even when there is only one, so "+
+      "check these channels before using their numbers.";
+    main.appendChild(a);
+  }
+  const bar=document.createElement("div"); bar.className="note";
+  bar.innerHTML='<label>Flag a well with fewer than <input type="number" id="minneg" min="0" '+
+    'step="10" value="'+minNeg()+'"> negative partitions in a channel, and read it as too high</label>';
+  main.appendChild(bar);
+  bar.querySelector("input").onchange=e=>{
+    const v=parseInt(e.target.value,10);
+    if(Number.isFinite(v) && v>=0) LAYOUT.min_negative=v; else delete LAYOUT.min_negative;
+    saveLayout(); renderOverview(); };
+
+  const bad=res.filter(r=>r.flag), sum=document.createElement("div");
+  sum.className="note"+(bad.length?" warn":"");
+  if(!bad.length) sum.textContent="No wells flagged.";
+  else{
+    const by={}; bad.forEach(r=>{ (by[r.w]=by[r.w]||[]).push(r); });
+    const ws=Object.keys(by).map(Number);
+    sum.innerHTML="<b>"+ws.length+" well"+(ws.length===1?"":"s")+" flagged:</b><div style=\"columns:260px\">"+
+      ws.map(w=>"<b>"+esc(DATA.wells[w])+"</b> "+esc(DATA.samples[w])+": "+
+        (by[w][0].n ? by[w].map(r=>esc(tnameIn(r.mi,r.c))+" ("+(r.neg?r.neg.toLocaleString():"no")+
+                                   " negative)").join(", ")
+                    : "no valid partitions")).join("<br>")+"</div>";
+  }
+  main.appendChild(sum);
+
+  const t=document.createElement("table"); t.className="grid";
+  let h='<tr><th class="lab" rowspan="2">Well</th><th class="lab" rowspan="2">Sample</th>'+
+        '<th class="lab" rowspan="2">Mix</th><th rowspan="2">Valid</th>';
+  CH.forEach(c=>{ h+='<th colspan="2" class="first"><span class="dot" style="background:'+
+    META.colours[c]+'"></span> '+esc(tabLabel(c))+'</th>'; });
+  h+="</tr><tr>"+CH.map(()=>'<th class="first">cp/µL</th><th>Negative</th>').join("")+"</tr>";
+  for(let w=0;w<DATA.wells.length;w++){
+    const rs=res.slice(w*nc,(w+1)*nc), m=LAYOUT.mixes[MIXOF[w]];
+    h+='<tr class="'+(w%2?"alt":"")+'"><td class="lab">'+esc(DATA.wells[w])+'</td><td class="lab">'+
+      esc(DATA.samples[w])+'</td><td class="lab">'+(m?esc(m.name):"—")+'</td><td>'+
+      rs[0].n.toLocaleString()+'</td>';
+    rs.forEach(r=>{
+      const k=r.flag?" few":"", tip=r.flag?' title="'+esc(r.flag)+'"':"";
+      const cp=!r.n?"—":(r.high?"too high":fmt(r.cp))+
+        '<br><span class="ci">'+(r.n&&!r.high?fmt(r.lo)+" – "+fmt(r.hi):"N/A")+"</span>";
+      h+='<td class="first'+k+'"'+tip+'>'+cp+'</td><td class="'+k+'"'+tip+'>'+
+         (r.n?r.neg.toLocaleString():"—")+'</td>';
+    });
+    h+="</tr>";
+  }
+  t.innerHTML=h; main.appendChild(t);
+  const n=document.createElement("div"); n.className="note";
+  n.textContent="Concentration is worked out from the share of partitions that stay negative, so "+
+    "a well under the threshold above has too few to read one from and shows as too high. "+
+    "Diluting the sample fixes it. The interval covers counting error only, not "+
+    "pipetting or where the gate sits.";
+  main.appendChild(n);
+}
+
 /* ================= drop-off view ================= */
 function nestedOrder(mi){
   const r=LAYOUT.mixes[mi].roles||{};
@@ -888,7 +1073,7 @@ function computeDropoff(mi){
       const vals=chans[c].vals, t=chans[c].thrW[w];
       let p=0; for(let i=s;i<e;i++) if(vals[i]>t) p++;
       const f=p/n;
-      return {pos:p, frac:f, lam: f>=1?Infinity:-Math.log(Math.max(1-f,1e-12)),
+      return {pos:p, frac:f, high:tooHigh(n,n-p), lam: f>=1?Infinity:-Math.log(Math.max(1-f,1e-12)),
               cp: f<=0?0 : (f>=1?Infinity : -Math.log(1-f)/vpart)};
     };
     const per={}; cols.forEach(c=>per[c]=lam(c));
@@ -921,6 +1106,9 @@ function computeDropoff(mi){
       classes.push({label: j===0 ? tnameIn(mi,order[j])
                                  : tnameIn(mi,order[j])+" not "+tnameIn(mi,order[j-1]),
                     nj, frac: nj/n,
+                    // read from the partitions still negative for this target and, through
+                    // the masking term, for the one nested inside it: either can run out
+                    high: per[order[j]].high || (j>0 && per[order[j-1]].high),
                     cp: inner>0 ? -Math.log(inner)/vpart : Infinity,
                     raw: nj/n/vpart,
                     sub: (per[order[j]].lam-prev)/vpart});
@@ -928,6 +1116,7 @@ function computeDropoff(mi){
     }
     const occupancy = per[order[k-1]].lam;
     rows.push({w, per, classes, suffix, inconsistent, n, vpart, occupancy,
+               occHigh: per[order[k-1]].high,
                counts: Array.from(counts), hk: hk?per[hk]:null});
   });
   return {rows, order, hk, k, mi};
@@ -991,7 +1180,9 @@ function renderDropoff(){
     "chain or a gate is wrong and nothing in that row can be trusted. "+
     "The cross-check column compares against taking each channel’s own Poisson concentration "+
     "and subtracting the next rarer one; the two are the same formula when the nesting holds "+
-    "exactly, so the gap is the violation, not a second opinion.";
+    "exactly, so the gap is the violation, not a second opinion. "+
+    "<b>too high</b> means a target the class is read from, or the one nested inside it, has "+
+    "fewer than "+minNeg()+" negative partitions; that number is set on the Overview page.";
   main.appendChild(n1);
 
   const h4b=document.createElement("h4"); h4b.textContent="Partition patterns";
@@ -1043,19 +1234,22 @@ function dropoffTable(R){
   head+='<th>inconsistent<br><span style="font-weight:400">partitions</span></th></tr>';
   let body="";
   R.rows.forEach((r,i)=>{
+    const HIGH=' few" title="too few negative partitions">too high</td>';
     body+='<tr class="'+(i%2?"alt":"")+'"><td class="lab">'+DATA.wells[r.w]+
           '</td><td class="lab">'+esc(DATA.samples[r.w])+'</td>';
     r.classes.forEach(cl=>{
       body+='<td class="derived">'+cl.nj.toLocaleString()+'</td>';
-      body+='<td class="derived '+(cl.cp<0?"neg":"")+'">'+fmt(cl.cp)+'</td>';
+      body+= cl.high ? '<td class="derived'+HIGH
+                     : '<td class="derived '+(cl.cp<0?"neg":"")+'">'+fmt(cl.cp)+'</td>';
       if(xc){
-        const d = cl.sub ? 100*(cl.cp-cl.sub)/Math.abs(cl.sub) : NaN;
+        const d = cl.sub && !cl.high ? 100*(cl.cp-cl.sub)/Math.abs(cl.sub) : NaN;
         body+='<td class="derived '+(Math.abs(d)>10?"neg":"")+'">'+
               (isFinite(d)?(d>0?"+":"")+d.toFixed(1)+"%":"—")+'</td>';
       }
     });
-    if(R.hk) body+='<td>'+fmt(r.hk.cp)+'</td>';
-    body+='<td class="'+(r.occupancy>1.5?"neg":"")+'">'+r.occupancy.toFixed(2)+'</td>';
+    if(R.hk) body+= r.hk.high ? '<td class="'+HIGH : '<td>'+fmt(r.hk.cp)+'</td>';
+    body+= r.occHigh ? '<td class="'+HIGH
+      : '<td class="'+(r.occupancy>1.5?"neg":"")+'">'+r.occupancy.toFixed(2)+'</td>';
     const pc=100*r.inconsistent/r.n;
     body+='<td class="'+(pc>5?"neg":"")+'">'+r.inconsistent.toLocaleString()+
           ' ('+pc.toFixed(1)+'%)</td></tr>';
@@ -1075,7 +1269,7 @@ function patternTable(R,r){
     pb+='<tr class="'+(i%2?"alt":"")+'"><td class="lab">'+
       R.order.map((c,j)=> (sx.mask>>j&1) ? "●" : "○").join(" ")+'</td>'+
       '<td>'+sx.n.toLocaleString()+'</td><td>'+(100*sx.n/r.n).toFixed(2)+'</td>'+
-      '<td>'+(cl?fmt(cl.cp):"—")+'</td>'+
+      '<td>'+(cl?(cl.high?"too high":fmt(cl.cp)):"—")+'</td>'+
       '<td class="lab">'+(names.length?esc(names.join(" + ")):"negative for all")+'</td></tr>';
   });
   pb+='<tr><td class="lab">other</td><td class="'+(r.inconsistent?"neg":"")+'">'+
@@ -1087,7 +1281,8 @@ function patternTable(R,r){
   const leg=document.createElement("div"); leg.className="note";
   leg.innerHTML="Columns, left to right: "+R.order.map(c=>esc(tnameIn(mi,c))).join(", ")+
     ". ● positive, ○ negative. Each row is one transcript class, read off single "+
-    "partitions. This well holds <b>"+r.occupancy.toFixed(2)+"</b> molecules per partition, so "+
+    "partitions. This well holds <b>"+(r.occHigh?"too many":r.occupancy.toFixed(2))+"</b> molecules per partition"+
+    (r.occHigh?" to measure":"")+", so "+
     "the cp/µL column scales the count up for the longer transcripts that masked each class.";
   box.appendChild(leg);
 
@@ -1292,7 +1487,7 @@ function plateMap(){
     LAYOUT.mixes.forEach(m=>{ m.wells=(m.wells||[]).filter(w=>list.indexOf(w)<0); });
     if(on) cur.wells=(cur.wells||[]).concat(list);
     computeMixOf(); saveLayout(); renderMixes(); buildTabs();
-    if(state.view==="scatter"){ renderGateStrip(); render(); } else renderDropoff();
+    if(state.view==="scatter"){ renderGateStrip(); render(); } else renderView();
   };
   let h="<tr><th></th>";
   colsN.forEach(c=>{ h+='<th><button class="plain" data-col="'+c+'">'+c+'</button></th>'; });
@@ -1325,6 +1520,149 @@ function plateMap(){
   });
   wrap.appendChild(t);
   return wrap;
+}
+
+/* ================= plate layout file =================
+   One line per well: Row, Column, and optionally Sample and Reaction mix. A blank optional
+   cell means "leave it alone", never "clear it". The file is checked in full before anything
+   is applied, so a bad line cannot leave a plate half re-arranged. */
+const LAYOUT_HEADS = {row:"row", column:"col", col:"col", sample:"sample", samplename:"sample",
+                      reactionmix:"mix", mix:"mix"};
+/** names from an imported layout win over the export's own, which are kept underneath */
+function applySampleNames(){
+  const over=LAYOUT.samples||{};
+  DATA.samples=DATA.exportSamples.map((s,i)=>over[DATA.wells[i]]||s);
+}
+/** CSV text to [{line, cells}]; handles quotes, and the ; and tab that Excel may write */
+function parseDelimited(text){
+  text=text.replace(/^\uFEFF/,"");
+  const first=text.split(/\r?\n|\r/).find(l=>l.trim())||"";
+  const sep=[",",";","\t"].map(d=>[first.split(d).length,d]).sort((a,b)=>b[0]-a[0])[0][1];
+  const rows=[]; let cells=[], cur="", quoted=false, line=1, start=1;
+  const endRow=()=>{ cells.push(cur.trim()); cur="";
+    if(cells.some(c=>c)) rows.push({line:start, cells}); cells=[]; };
+  for(let i=0;i<text.length;i++){
+    const ch=text[i];
+    if(quoted){
+      if(ch==='"'){ if(text[i+1]==='"'){ cur+='"'; i++; } else quoted=false; }
+      else { cur+=ch; if(ch==="\n") line++; }
+    }else if(ch==='"' && !cur.trim()){ cur=""; quoted=true; }
+    else if(ch===sep){ cells.push(cur.trim()); cur=""; }
+    else if(ch==="\n"||ch==="\r"){
+      if(ch==="\r" && text[i+1]==="\n") i++;
+      endRow(); line++; start=line;
+    }else cur+=ch;
+  }
+  endRow();
+  return rows;
+}
+/** returns {wells:[{well,sample,mix}], errors:[text]} */
+function parseLayout(text){
+  const rows=parseDelimited(text);
+  if(!rows.length) return {wells:[], errors:["the file is empty"]};
+  const at={}, errors=[];
+  rows[0].cells.forEach((h,i)=>{
+    const k=LAYOUT_HEADS[h.toLowerCase().replace(/[^a-z]/g,"")];
+    if(!k) return;
+    if(at[k]!==undefined) errors.push('two columns are both headed "'+h+'"'); else at[k]=i;
+  });
+  if(at.row===undefined || at.col===undefined)
+    errors.push('the first line must have the headings "Row" and "Column"');
+  if(errors.length) return {wells:[], errors};
+  const wells=[], seen={};
+  rows.slice(1).forEach(r=>{
+    const get=k=>at[k]===undefined ? "" : (r.cells[at[k]]||"");
+    const row=get("row").toUpperCase(), col=get("col");
+    if(!/^[A-Z]$/.test(row)){
+      errors.push("line "+r.line+': Row should be one letter, not "'+get("row")+'"'); return; }
+    if(!/^0*[1-9]\d*$/.test(col)){
+      errors.push("line "+r.line+': Column should be a whole number, not "'+col+'"'); return; }
+    const well=row+(+col);
+    if(seen[well]){ errors.push("line "+r.line+": "+well+" is already on line "+seen[well]); return; }
+    seen[well]=r.line;
+    wells.push({well, sample:get("sample"), mix:get("mix")});
+  });
+  if(!wells.length && !errors.length) errors.push("there are no wells under the headings");
+  return {wells, errors};
+}
+/** true if nobody has named a target or set a nesting role in this mix */
+function untouchedMix(m){
+  const d=defaultTargets();
+  return CH.every(c=>m.targets[c]===d[c] && m.roles[c].role==="ignore");
+}
+function refreshAfterLayout(){
+  applySampleNames(); state.curMix=0; computeMixOf(); saveLayout(); buildTabs(); renderView();
+}
+let layoutUndo=null;
+function applyLayout(wells){
+  const on=new Set(DATA.wells), use=wells.filter(x=>on.has(x.well));
+  const off=wells.filter(x=>!on.has(x.well)).map(x=>x.well);
+  if(!use.length) throw new Error("none of its wells are on this plate");
+  const named=use.filter(x=>x.sample), mixed=use.filter(x=>x.mix);
+  if(!named.length && !mixed.length)
+    return {changed:false, text:"Nothing to apply: every Sample and Reaction mix cell is blank."};
+
+  layoutUndo={plate:state.plate, mixes:JSON.stringify(LAYOUT.mixes),
+              samples:LAYOUT.samples ? JSON.stringify(LAYOUT.samples) : null};
+  if(named.length){
+    LAYOUT.samples=Object.assign({}, LAYOUT.samples);
+    named.forEach(x=>{ LAYOUT.samples[x.well]=x.sample; });
+  }
+  const added=[];
+  if(mixed.length){
+    const had=new Set(LAYOUT.mixes.filter(m=>m.wells.length));
+    const moving=new Set(mixed.map(x=>x.well)), byName=new Map();
+    LAYOUT.mixes.forEach(m=>{
+      const k=m.name.trim().toLowerCase(); if(!byName.has(k)) byName.set(k,m);
+      m.wells=m.wells.filter(w=>!moving.has(w)); });
+    mixed.forEach(x=>{
+      const k=x.mix.toLowerCase();
+      if(!byName.has(k)){ const m=newMix(x.mix,[]); byName.set(k,m); LAYOUT.mixes.push(m); added.push(m.name); }
+      byName.get(k).wells.push(x.well);
+    });
+    // the automatic "Mix 1" is only clutter once the layout has emptied it; a mix that
+    // somebody has set up is kept even with no wells left in it
+    LAYOUT.mixes=LAYOUT.mixes.filter(m=>m.wells.length || !had.has(m) || !untouchedMix(m));
+  }
+  refreshAfterLayout();
+  const n=(k,w)=>k+" "+w+(k===1?"":"s");
+  return {changed:true, text:"Applied: "+n(named.length,"sample name")+", "+
+    n(mixed.length,"well")+" put in a reaction mix."+
+    (added.length ? " New mixes: "+added.join(", ")+". Name their targets in Reaction mixes…" : "")+
+    (off.length ? " Ignored, not on this plate: "+off.join(", ")+"." : "")};
+}
+async function importLayout(file){
+  const st=document.getElementById("laystatus"), undo=document.getElementById("layundo");
+  const bad=t=>{ st.innerHTML='<span style="color:var(--bad)">Nothing changed. '+esc(file.name)+': '+t+'</span>'; };
+  try{
+    if(!DATA) return bad("open a plate first");
+    const bytes=await file.arrayBuffer(), head=new Uint8Array(bytes.slice(0,2));
+    if(head[0]===0x50 && head[1]===0x4B)
+      return bad("this is an Excel workbook. In Excel, use Save As and pick CSV.");
+    let text;                              // plain "CSV" from Excel is not UTF-8
+    try{ text=new TextDecoder("utf-8",{fatal:true}).decode(bytes); }
+    catch(e){ text=new TextDecoder("windows-1252").decode(bytes); }
+    const o=parseLayout(text);
+    if(o.errors.length) return bad(o.errors.slice(0,8).map(esc).join("<br>")+
+      (o.errors.length>8 ? "<br>and "+(o.errors.length-8)+" more" : ""));
+    const r=applyLayout(o.wells);
+    st.textContent=r.text;
+    if(r.changed) undo.hidden=false;
+  }catch(e){ bad(esc(e.message||e)); }
+}
+/** The open plate's own wells and sample names, so it can be filled in and brought straight
+    back. The mix names are plainly placeholders, and the last third is blank to show it may be. */
+function exampleLayout(){
+  let wells, names;
+  if(DATA){ wells=Array.from(DATA.wells); names=Array.from(DATA.samples); }
+  else{
+    wells=[]; "ABCDEFGH".split("").forEach(r=>[1,2,3].forEach(c=>wells.push(r+c)));
+    names=wells.map((w,i)=>"Sample "+(i+1));
+  }
+  const third=Math.ceil(wells.length/3);
+  return "\uFEFF"+["Row,Column,Sample,Reaction mix"].concat(wells.map((w,i)=>
+    [w[0], w.slice(1), csvCell(names[i]), ["Example mix 1","Example mix 2",""][Math.floor(i/third)]].join(",")
+  )).join("\r\n")+"\r\n";
 }
 
 /* ================= import ================= */
@@ -1380,9 +1718,31 @@ document.getElementById("ymax").onchange=e=>{
   state.ymax=Math.max(1,+e.target.value); remember(); render(); };
 document.getElementById("yauto").onclick=()=>{ autoY(); syncInputs(); remember(); render(); };
 document.getElementById("mxclose").onclick=()=>document.getElementById("mxdlg").close();
+document.getElementById("layopen").onclick=()=>{
+  document.getElementById("laystatus").textContent=DATA ? "" : "Open a plate before importing a layout.";
+  document.getElementById("laypick").disabled=!DATA;
+  document.getElementById("layundo").hidden=true;
+  document.getElementById("laydlg").showModal(); };
+document.getElementById("layclose").onclick=()=>document.getElementById("laydlg").close();
+document.getElementById("laypick").onclick=()=>document.getElementById("layfile").click();
+document.getElementById("layfile").onchange=e=>{
+  const f=e.target.files[0]; if(f) importLayout(f); e.target.value=""; };
+document.getElementById("layexample").onclick=()=>{
+  saveCsv("example_plate_layout.csv", exampleLayout()); };
+document.getElementById("export").onclick=exportAll;
+document.getElementById("layundo").onclick=()=>{
+  if(!layoutUndo || layoutUndo.plate!==state.plate) return;
+  LAYOUT.mixes=JSON.parse(layoutUndo.mixes);
+  if(layoutUndo.samples) LAYOUT.samples=JSON.parse(layoutUndo.samples); else delete LAYOUT.samples;
+  layoutUndo=null; refreshAfterLayout();
+  document.getElementById("layundo").hidden=true;
+  document.getElementById("laystatus").textContent="Undone. The plate is as it was before the import."; };
 document.getElementById("mixopen").onclick=()=>{
   renderMixes(); document.getElementById("mixdlg").showModal(); };
 document.getElementById("mixclose").onclick=()=>document.getElementById("mixdlg").close();
+// however it was closed, names and mixes may have changed under the tables
+document.getElementById("mixdlg").addEventListener("close",()=>{
+  if(DATA && state.view!=="scatter") renderView(); });
 document.getElementById("mixadd").onclick=()=>{
   LAYOUT.mixes.push(newMix("Mix "+(LAYOUT.mixes.length+1), []));
   state.curMix=LAYOUT.mixes.length-1;
@@ -1443,21 +1803,23 @@ document.getElementById("copy").onclick=()=>{
         "\toccupancy\tinconsistent\tvalid");
       R.rows.forEach(r=>{
         lines.push(m.name+"\t"+DATA.wells[r.w]+"\t"+DATA.samples[r.w]+"\t"+
-          R.order.map(c=>r.per[c].cp.toFixed(1)).join("\t")+"\t"+
-          r.classes.map(c=>c.cp.toFixed(1)).join("\t")+
-          (R.hk?"\t"+r.hk.cp.toFixed(1):"")+
-          "\t"+r.occupancy.toFixed(3)+"\t"+r.inconsistent+"\t"+r.n);
+          R.order.map(c=>r.per[c].high?"too_high":r.per[c].cp.toFixed(1)).join("\t")+"\t"+
+          r.classes.map(c=>c.high?"too_high":c.cp.toFixed(1)).join("\t")+
+          (R.hk?"\t"+(r.hk.high?"too_high":r.hk.cp.toFixed(1)):"")+
+          "\t"+(r.occHigh?"too_high":r.occupancy.toFixed(3))+"\t"+r.inconsistent+"\t"+r.n);
       });
       lines.push("");
     });
     out=lines.join("\n");
+  }else if(state.view==="overview"){
+    out=resultTable().map(r=>r.join("\t")).join("\n")+"\n";
   }else{
     out="mix\twell\tsample\ttarget\tvalid\tpositive\tpct\tcp_per_uL\tgate\tchannel\tcorrection\n";
     for(let w=0;w<DATA.wells.length;w++){
       const s=wellStats(w), mi=MIXOF[w];
       out+=(mi<0?"":LAYOUT.mixes[mi].name)+"\t"+DATA.wells[w]+"\t"+DATA.samples[w]+"\t"+
         (mi<0?"":tnameIn(mi,state.ch))+"\t"+s.n+"\t"+s.pos+"\t"+s.pct.toFixed(2)+"\t"+
-        (isFinite(s.cp)?s.cp.toFixed(1):"")+"\t"+s.thr.toFixed(1)+"\t"+state.ch+"\t"+
+        (tooHigh(s.n,s.n-s.pos)?"too_high":s.n?s.cp.toFixed(1):"")+"\t"+s.thr.toFixed(1)+"\t"+state.ch+"\t"+
         (CFG?CFG.id:"none")+"\n";
     }
   }
